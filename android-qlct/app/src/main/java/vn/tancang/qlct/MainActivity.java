@@ -2,6 +2,12 @@ package vn.tancang.qlct;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.widget.EditText;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -71,6 +77,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 String h = u.getHost() == null ? "" : u.getHost();
+                if (h.endsWith("accounts.google.com") || h.endsWith("appleid.apple.com")) { googleHelp(); return true; }
                 if (h.endsWith("claude.ai") || h.endsWith("anthropic.com") || h.endsWith("claudeusercontent.com") || h.endsWith("claude.com")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
@@ -132,7 +139,78 @@ public class MainActivity extends Activity {
         });
 
         askPermissions();
-        web.loadUrl(BuildConfig.APP_URL);
+        if (!handleIntent(getIntent())) web.loadUrl(BuildConfig.APP_URL);
+    }
+
+    static final Pattern LINK = Pattern.compile("https://claude\\.ai/[^\\s\"'<>]+");
+    String lastClip = "";
+
+    @Override
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handleIntent(i); }
+
+    boolean handleIntent(Intent i) {
+        if (i == null) return false;
+        String url = null;
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) url = i.getData().toString();
+        else if (Intent.ACTION_SEND.equals(i.getAction())) url = findLink(i.getStringExtra(Intent.EXTRA_TEXT));
+        if (url == null || !url.startsWith("https://claude.ai/")) return false;
+        web.loadUrl(url);
+        return true;
+    }
+
+    static String findLink(String t) {
+        if (t == null) return null;
+        Matcher m = LINK.matcher(t);
+        return m.find() ? m.group() : null;
+    }
+
+    void googleHelp() {
+        new AlertDialog.Builder(this)
+            .setTitle("Đăng nhập trong ứng dụng")
+            .setMessage("Google không cho đăng nhập bên trong ứng dụng.\n\nHãy bấm Quay lại, chọn \"Tiếp tục với email\" và nhập đúng địa chỉ Gmail anh vẫn dùng với Claude.\n\nKhi nhận thư của Claude:\n• Nếu thư có MÃ xác minh: nhập mã vào ứng dụng.\n• Nếu thư có NÚT/LIÊN KẾT đăng nhập: nhấn giữ liên kết → Sao chép (hoặc Chia sẻ → Quản lý công trình), rồi mở lại ứng dụng.")
+            .setPositiveButton("Đã hiểu", (d, w) -> { if (web.canGoBack()) web.goBack(); })
+            .setNeutralButton("Dán liên kết", (d, w) -> askLink())
+            .show();
+    }
+
+    void askLink() {
+        final EditText et = new EditText(this);
+        et.setHint("https://claude.ai/magic-link…");
+        String c = clipText();
+        if (findLink(c) != null) et.setText(findLink(c));
+        new AlertDialog.Builder(this)
+            .setTitle("Dán liên kết đăng nhập")
+            .setView(et)
+            .setPositiveButton("Mở", (d, w) -> { String u = findLink(et.getText().toString()); if (u != null) web.loadUrl(u); else Toast.makeText(this, "Không phải liên kết claude.ai", Toast.LENGTH_LONG).show(); })
+            .setNegativeButton("Hủy", null)
+            .show();
+    }
+
+    String clipText() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return "";
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() == 0) return "";
+            CharSequence t = cd.getItemAt(0).coerceToText(this);
+            return t == null ? "" : t.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (!has) return;
+        String c = clipText();
+        final String u = findLink(c);
+        if (u == null || u.equals(lastClip) || !(u.contains("magic-link") || u.contains("login") || u.contains("verify"))) return;
+        lastClip = u;
+        new AlertDialog.Builder(this)
+            .setTitle("Đăng nhập Claude")
+            .setMessage("Phát hiện liên kết đăng nhập vừa sao chép. Mở trong ứng dụng?")
+            .setPositiveButton("Mở", (d, w) -> web.loadUrl(u))
+            .setNegativeButton("Không", null)
+            .show();
     }
 
     static String q(String s) { return "'" + (s == null ? "" : s.replace("\\", "\\\\").replace("'", "\\'")) + "'"; }
@@ -273,7 +351,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else moveTaskToBack(true);
+        if (web.canGoBack()) { web.goBack(); return; }
+        new AlertDialog.Builder(this)
+            .setTitle("Quản lý công trình " + BuildConfig.VERSION_NAME)
+            .setItems(new String[]{"Dán liên kết đăng nhập", "Về trang chính", "Thoát"}, (d, w) -> {
+                if (w == 0) askLink(); else if (w == 1) web.loadUrl(BuildConfig.APP_URL); else moveTaskToBack(true);
+            }).show();
     }
 }
