@@ -25,9 +25,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/** Tự kiểm tra và cài bản APK mới (nhánh qlct-apk trên GitHub). */
+/** Cài bản APK mới. Thông tin bản mới do phần mềm (artifact) cung cấp; tệp APK tải từ Google Drive. Không dùng GitHub. */
 final class Updater {
-    static final String BASE = "https://raw.githubusercontent.com/vietbachktxd-coder/chamcong/qlct-apk/";
     static volatile boolean busy = false;
     static JSONObject pending;
 
@@ -46,37 +45,31 @@ final class Updater {
         throw new Exception("Quá nhiều chuyển hướng");
     }
 
-    static JSONObject fetch() throws Exception {
-        HttpURLConnection c = open(BASE + "version.json?t=" + System.currentTimeMillis());
-        try (InputStream in = c.getInputStream()) {
-            ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
-            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
-            return new JSONObject(bo.toString("UTF-8"));
-        } finally { c.disconnect(); }
+    static JSONObject stored(Context c) { try { String s = prefs(c).getString("latest", ""); return s.isEmpty() ? null : new JSONObject(s); } catch (Exception e) { return null; } }
+
+    /** Phần mềm gửi thông tin bản mới nhất (lấy từ kho dữ liệu). */
+    static void offer(Activity a, String json) {
+        try { JSONObject j = new JSONObject(json); if (j.optInt("versionCode", 0) <= 0) return; prefs(a).edit().putString("latest", j.toString()).apply(); a.runOnUiThread(() -> check(a, false)); } catch (Exception ignored) { }
     }
 
     static boolean newer(JSONObject j) { return j.optInt("versionCode", 0) > BuildConfig.VERSION_CODE; }
-    static String apkUrl(JSONObject j) { String a = j.optString("apk", "QuanLyCongTrinh.apk"); return a.startsWith("http") ? a : BASE + a; }
+    static String apkUrl(JSONObject j) { return j.optString("apk", ""); }
     static boolean canInstall(Context c) { return Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls(); }
 
     /** Gọi khi mở ứng dụng (manual = người dùng bấm Kiểm tra cập nhật). */
+    static int asked = 0;
     static void check(Activity a, boolean manual) {
-        if (!manual && System.currentTimeMillis() - prefs(a).getLong("chk", 0) < 30 * 60 * 1000L) return;
-        new Thread(() -> {
-            try {
-                JSONObject j = fetch();
-                prefs(a).edit().putLong("chk", System.currentTimeMillis()).apply();
-                if (!newer(j)) { if (manual) toast(a, "Đang dùng bản mới nhất " + BuildConfig.VERSION_NAME); return; }
-                a.runOnUiThread(() -> {
-                    if (!manual && Build.VERSION.SDK_INT >= 31 && canInstall(a)) { start(a, j); return; }
-                    new AlertDialog.Builder(a)
-                        .setTitle("Có phiên bản mới " + j.optString("versionName"))
-                        .setMessage(j.optString("notes", "Cập nhật để dùng các tính năng mới nhất."))
-                        .setPositiveButton("Cập nhật ngay", (d, w) -> start(a, j))
-                        .setNegativeButton("Để sau", null).show();
-                });
-            } catch (Exception e) { if (manual) toast(a, "Không kiểm tra được bản cập nhật (mất mạng?)"); }
-        }).start();
+        JSONObject j = stored(a);
+        if (j == null || !newer(j)) { if (manual) Toast.makeText(a, j == null ? "Mở phần mềm (đã đăng nhập) để nhận thông tin bản mới" : "Đang dùng bản mới nhất " + BuildConfig.VERSION_NAME, Toast.LENGTH_LONG).show(); return; }
+        if (apkUrl(j).isEmpty()) return;
+        if (!manual && asked == j.optInt("versionCode")) return;
+        asked = j.optInt("versionCode");
+        if (!manual && Build.VERSION.SDK_INT >= 31 && canInstall(a)) { start(a, j); return; }
+        new AlertDialog.Builder(a)
+            .setTitle("Có phiên bản mới " + j.optString("versionName"))
+            .setMessage(j.optString("notes", "Cập nhật để dùng các tính năng mới nhất."))
+            .setPositiveButton("Cập nhật ngay", (d, w) -> start(a, j))
+            .setNegativeButton("Để sau", null).show();
     }
 
     static void start(Activity a, JSONObject j) {
@@ -106,7 +99,7 @@ final class Updater {
             int id = pi.createSession(sp);
             PackageInstaller.Session s = pi.openSession(id);
             try {
-                HttpURLConnection c = open(url + "?t=" + System.currentTimeMillis());
+                HttpURLConnection c = open(url);
                 long len = c.getContentLengthLong();
                 try (InputStream in = c.getInputStream(); OutputStream out = s.openWrite("app.apk", 0, len > 0 ? len : -1)) {
                     byte[] buf = new byte[65536]; int n;
@@ -123,13 +116,8 @@ final class Updater {
 
     /** Tác vụ nền định kỳ: có bản mới thì tự cài (Android 12+) hoặc báo. */
     static void background(Context c) {
-        try {
-            JSONObject j = fetch();
-            prefs(c).edit().putLong("chk", System.currentTimeMillis()).apply();
-            if (!newer(j)) return;
-            if (Build.VERSION.SDK_INT >= 31 && canInstall(c)) install(c, apkUrl(j));
-            else notify(c, 9001, "Có bản cập nhật " + j.optString("versionName"), "Chạm để cập nhật ứng dụng Quản lý công trình", true);
-        } catch (Exception ignored) { }
+        JSONObject j = stored(c);
+        if (j != null && newer(j)) notify(c, 9001, "Có bản cập nhật " + j.optString("versionName"), "Chạm để cập nhật ứng dụng Quản lý công trình", true);
     }
 
     static void schedule(Context c) {

@@ -82,6 +82,12 @@ public class MainActivity extends Activity {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                CookieManager.getInstance().flush();
+                if (url != null && url.contains("/artifact/") && !hasSession() && !loginShown) { loginShown = true; loginHelp(false); }
+            }
         });
 
         web.setWebChromeClient(new WebChromeClient() {
@@ -142,6 +148,22 @@ public class MainActivity extends Activity {
         if (!handleIntent(getIntent())) web.loadUrl(BuildConfig.APP_URL);
         Updater.schedule(this);
         if (getIntent() != null && getIntent().getBooleanExtra("update", false)) Updater.check(this, true);
+    }
+
+    boolean loginShown = false;
+
+    static boolean hasSession() {
+        try { String c = CookieManager.getInstance().getCookie("https://claude.ai"); return c != null && c.contains("sessionKey"); } catch (Exception e) { return false; }
+    }
+
+    void loginHelp(boolean force) {
+        if (!force && hasSession()) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Chưa đăng nhập Claude")
+            .setMessage("Ứng dụng cần đăng nhập Claude một lần để đồng bộ dữ liệu (nhật ký, chấm công, nhân viên).\n\nBấm Đăng nhập → chọn \"Tiếp tục với email\" → nhập Gmail của anh → nhập mã hoặc dán liên kết trong thư Claude gửi.")
+            .setPositiveButton("Đăng nhập", (d, w) -> web.loadUrl("https://claude.ai/login?returnTo=" + Uri.encode(BuildConfig.APP_URL.replace("https://claude.ai", ""))))
+            .setNeutralButton("Dán liên kết", (d, w) -> askLink())
+            .setNegativeButton("Để sau", null).show();
     }
 
     static final Pattern LINK = Pattern.compile("https://claude\\.ai/[^\\s\"'<>]+");
@@ -309,6 +331,18 @@ public class MainActivity extends Activity {
         public void checkUpdate() { runOnUiThread(() -> Updater.check(MainActivity.this, true)); }
 
         @JavascriptInterface
+        public void offerUpdate(String json) { Updater.offer(MainActivity.this, json); }
+
+        @JavascriptInterface
+        public int versionCode() { return BuildConfig.VERSION_CODE; }
+
+        @JavascriptInterface
+        public boolean hasSession() { return MainActivity.hasSession(); }
+
+        @JavascriptInterface
+        public void login() { runOnUiThread(() -> loginHelp(true)); }
+
+        @JavascriptInterface
         public void toast(String m) { runOnUiThread(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show()); }
 
         @JavascriptInterface
@@ -359,8 +393,8 @@ public class MainActivity extends Activity {
         if (web.canGoBack()) { web.goBack(); return; }
         new AlertDialog.Builder(this)
             .setTitle("Quản lý công trình " + BuildConfig.VERSION_NAME)
-            .setItems(new String[]{"Dán liên kết đăng nhập", "Về trang chính", "Kiểm tra cập nhật", "Thoát"}, (d, w) -> {
-                if (w == 0) askLink(); else if (w == 1) web.loadUrl(BuildConfig.APP_URL); else if (w == 2) Updater.check(this, true); else moveTaskToBack(true);
+            .setItems(new String[]{"Đăng nhập Claude", "Dán liên kết đăng nhập", "Về trang chính", "Kiểm tra cập nhật", "Thoát"}, (d, w) -> {
+                if (w == 0) loginHelp(true); else if (w == 1) askLink(); else if (w == 2) web.loadUrl(BuildConfig.APP_URL); else if (w == 3) Updater.check(this, true); else moveTaskToBack(true);
             }).show();
     }
 }
