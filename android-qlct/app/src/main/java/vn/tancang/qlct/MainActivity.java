@@ -140,13 +140,15 @@ public class MainActivity extends Activity {
 
         askPermissions();
         if (!handleIntent(getIntent())) web.loadUrl(BuildConfig.APP_URL);
+        Updater.schedule(this);
+        if (getIntent() != null && getIntent().getBooleanExtra("update", false)) Updater.check(this, true);
     }
 
     static final Pattern LINK = Pattern.compile("https://claude\\.ai/[^\\s\"'<>]+");
     String lastClip = "";
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handleIntent(i); }
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.getBooleanExtra("update", false)) Updater.check(this, true); else handleIntent(i); }
 
     boolean handleIntent(Intent i) {
         if (i == null) return false;
@@ -226,7 +228,7 @@ public class MainActivity extends Activity {
 
     void askPermissions() {
         List<String> need = new ArrayList<>();
-        for (String p : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.CAMERA})
+        for (String p : Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS} : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.CAMERA})
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_PERMS);
         else startLoc();
@@ -304,6 +306,9 @@ public class MainActivity extends Activity {
         public String version() { return BuildConfig.VERSION_NAME; }
 
         @JavascriptInterface
+        public void checkUpdate() { runOnUiThread(() -> Updater.check(MainActivity.this, true)); }
+
+        @JavascriptInterface
         public void toast(String m) { runOnUiThread(() -> Toast.makeText(MainActivity.this, m, Toast.LENGTH_LONG).show()); }
 
         @JavascriptInterface
@@ -344,7 +349,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() { super.onResume(); startLoc(); }
+    protected void onResume() { super.onResume(); startLoc(); Updater.resume(this); Updater.check(this, false); }
 
     @Override
     protected void onPause() { super.onPause(); stopLoc(); }
@@ -354,8 +359,8 @@ public class MainActivity extends Activity {
         if (web.canGoBack()) { web.goBack(); return; }
         new AlertDialog.Builder(this)
             .setTitle("Quản lý công trình " + BuildConfig.VERSION_NAME)
-            .setItems(new String[]{"Dán liên kết đăng nhập", "Về trang chính", "Thoát"}, (d, w) -> {
-                if (w == 0) askLink(); else if (w == 1) web.loadUrl(BuildConfig.APP_URL); else moveTaskToBack(true);
+            .setItems(new String[]{"Dán liên kết đăng nhập", "Về trang chính", "Kiểm tra cập nhật", "Thoát"}, (d, w) -> {
+                if (w == 0) askLink(); else if (w == 1) web.loadUrl(BuildConfig.APP_URL); else if (w == 2) Updater.check(this, true); else moveTaskToBack(true);
             }).show();
     }
 }

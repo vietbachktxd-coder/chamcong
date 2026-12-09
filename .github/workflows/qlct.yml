@@ -38,6 +38,8 @@ jobs:
         run: |
           mkdir -p /tmp/out && cp android-qlct/app/build/outputs/apk/release/app-release.apk /tmp/out/QuanLyCongTrinh.apk
           echo "1.0.${{ github.run_number }}" > /tmp/out/version.txt
+          printf '{"versionCode":%s,"versionName":"1.0.%s","apk":"QuanLyCongTrinh.apk","notes":"%s"}' "${{ github.run_number }}" "${{ github.run_number }}" "$(git log -1 --format=%s | tr -d '"\\')" > /tmp/out/version.json
+          cat /tmp/out/version.json
           gh release create "qlct-v1.0.${{ github.run_number }}" /tmp/out/QuanLyCongTrinh.apk --title "Quản lý công trình 1.0.${{ github.run_number }}" --notes "Ứng dụng Android cho phần mềm Quản lý công trình (có GPS)." --prerelease --target "${{ github.sha }}" || true
           cd /tmp/out && git init -q -b qlct-apk && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "QLCT APK 1.0.${{ github.run_number }}"
