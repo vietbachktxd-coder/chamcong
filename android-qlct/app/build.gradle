@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+def vCode = (project.findProperty('VCODE') ?: '1').toString().toInteger()
+def vName = (project.findProperty('VNAME') ?: '1.0.0').toString()
+
+android {
+    namespace 'vn.tancang.qlct'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'vn.tancang.qlct'
+        minSdk 24
+        targetSdk 34
+        versionCode vCode
+        versionName vName
+        buildConfigField 'String', 'APP_URL', '"https://claude.ai/artifact/3ua8p5zNimfYVyFMuSKpeF"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        fixed {
+            storeFile file('qlct.keystore')
+            storePassword 'qlct-tcl-2026'
+            keyAlias 'qlct'
+            keyPassword 'qlct-tcl-2026'
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.fixed }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+dependencies { implementation 'androidx.core:core:1.13.1' }

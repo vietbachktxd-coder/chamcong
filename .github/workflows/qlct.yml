@@ -1,0 +1,39 @@
+name: Build APK Quan ly cong trinh
+
+on:
+  push:
+    branches: [qlct]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-qlct
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build
+        working-directory: android-qlct
+        run: gradle --no-daemon assembleRelease -PVCODE="${{ github.run_number }}" -PVNAME="1.0.${{ github.run_number }}"
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/out && cp android-qlct/app/build/outputs/apk/release/app-release.apk /tmp/out/QuanLyCongTrinh.apk
+          echo "1.0.${{ github.run_number }}" > /tmp/out/version.txt
+          gh release create "qlct-v1.0.${{ github.run_number }}" /tmp/out/QuanLyCongTrinh.apk --title "Quản lý công trình 1.0.${{ github.run_number }}" --notes "Ứng dụng Android cho phần mềm Quản lý công trình (có GPS)." --prerelease --target "${{ github.sha }}" || true
+          cd /tmp/out && git init -q -b qlct-apk && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "QLCT APK 1.0.${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" qlct-apk
