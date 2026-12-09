@@ -88,6 +88,27 @@ final class Updater {
     /** Quay lại sau khi bật quyền cài đặt. */
     static void resume(Activity a) { if (pending != null && canInstall(a)) { JSONObject j = pending; pending = null; start(a, j); } }
 
+    /** Cài từ dữ liệu APK do phần mềm tải qua Google Drive của người dùng (không cần chia sẻ công khai). */
+    static void installBytes(Context ctx, byte[] data) throws Exception {
+        if (busy) return;
+        busy = true;
+        try {
+            PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(ctx.getPackageName());
+            if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            int id = pi.createSession(sp);
+            PackageInstaller.Session s = pi.openSession(id);
+            try {
+                try (OutputStream out = s.openWrite("app.apk", 0, data.length)) { out.write(data); s.fsync(out); }
+                Intent i = new Intent(ctx, InstallReceiver.class);
+                int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                s.commit(PendingIntent.getBroadcast(ctx, id, i, fl).getIntentSender());
+            } catch (Exception e) { s.abandon(); throw e; }
+            finally { s.close(); }
+        } finally { busy = false; }
+    }
+
     static void install(Context ctx, String url) throws Exception {
         if (busy) return;
         busy = true;

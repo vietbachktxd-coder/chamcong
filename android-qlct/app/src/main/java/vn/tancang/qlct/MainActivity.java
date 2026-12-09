@@ -337,6 +337,25 @@ public class MainActivity extends Activity {
         public int versionCode() { return BuildConfig.VERSION_CODE; }
 
         @JavascriptInterface
+        public boolean canInstall() { return Updater.canInstall(MainActivity.this); }
+
+        @JavascriptInterface
+        public String installB64(String b64) {
+            if (!Updater.canInstall(MainActivity.this)) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "Bật \"Cho phép từ nguồn này\" cho Quản lý công trình rồi bấm Cập nhật lại", Toast.LENGTH_LONG).show();
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
+                });
+                return "perm";
+            }
+            try {
+                final byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                new Thread(() -> { try { Updater.installBytes(getApplicationContext(), data); } catch (Exception e) { runOnUiThread(() -> Toast.makeText(MainActivity.this, "Lỗi cài bản mới: " + e.getMessage(), Toast.LENGTH_LONG).show()); } }).start();
+                return "ok";
+            } catch (Exception e) { return "err"; }
+        }
+
+        @JavascriptInterface
         public boolean hasSession() { return MainActivity.hasSession(); }
 
         @JavascriptInterface
