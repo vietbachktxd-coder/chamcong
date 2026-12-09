@@ -21,6 +21,9 @@ android {
             storePassword 'qlct-tcl-2026'
             keyAlias 'qlct'
             keyPassword 'qlct-tcl-2026'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
     }
     buildTypes {

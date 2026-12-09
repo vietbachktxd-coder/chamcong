@@ -27,6 +27,11 @@ jobs:
       - name: Build
         working-directory: android-qlct
         run: gradle --no-daemon assembleRelease -PVCODE="${{ github.run_number }}" -PVNAME="1.0.${{ github.run_number }}"
+      - name: Verify APK
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --verbose android-qlct/app/build/outputs/apk/release/app-release.apk
+          $BT/aapt dump badging android-qlct/app/build/outputs/apk/release/app-release.apk | head -5
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
