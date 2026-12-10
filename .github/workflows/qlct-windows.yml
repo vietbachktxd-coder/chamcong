@@ -1,0 +1,39 @@
+name: Build Windows nhatkygiamsat.exe
+
+on:
+  push:
+    branches: [qlct]
+    paths: ['windows/**', '.github/workflows/qlct-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-qlct-windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install
+        working-directory: windows
+        run: npm install --no-audit --no-fund
+      - name: Build portable exe
+        working-directory: windows
+        run: npx electron-builder --win portable --publish never
+      - name: Publish exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp windows/dist/nhatkygiamsat.exe ./nhatkygiamsat.exe
+          gh release create "nkgs-win-v${{ github.run_number }}" ./nhatkygiamsat.exe \
+            --title "Nhật ký giám sát Windows ${{ github.run_number }}" \
+            --notes "Ứng dụng Windows (portable) - chạy trực tiếp, không cần cài đặt." \
+            --target "${{ github.sha }}" --prerelease || true

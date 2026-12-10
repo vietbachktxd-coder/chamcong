@@ -1,0 +1,24 @@
+{
+  "name": "nhatkygiamsat",
+  "productName": "Nhật ký giám sát",
+  "version": "1.0.0",
+  "description": "Ứng dụng Windows cho Quản lý công trình (Nhật ký giám sát)",
+  "main": "main.js",
+  "author": "Phòng TCHC - Tân Cảng",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "vn.tancang.nhatkygiamsat",
+    "productName": "NhatKyGiamSat",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "package.json"],
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }] },
+    "portable": { "artifactName": "nhatkygiamsat.exe" }
+  }
+}
