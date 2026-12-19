@@ -101,10 +101,28 @@ public class NkBridge {
     /* Quay lại bản offline chạy độc lập */
     @JavascriptInterface
     public void goOffline() { if (!bg) act.runOnUiThread(act::nkGoOffline); }
-    @JavascriptInterface public boolean notifPerm() { return false; }
-    @JavascriptInterface public void notifPlan(String json) { }
-    @JavascriptInterface public String notifState() { return ""; }
-    @JavascriptInterface public void notifNow(String t, String x) { }
+    /* Xin quyền thông báo (Android 13 trở lên) */
+    @JavascriptInterface
+    public boolean notifPerm() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !NkNotify.enabled(act)) {
+            act.runOnUiThread(() -> act.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, MainActivity.REQ_NOTIF));
+        }
+        return NkNotify.enabled(act);
+    }
+
+    @JavascriptInterface public boolean notifState() { return NkNotify.enabled(act); }
+
+    /* Đặt lịch nhắc: json = [{id, at (ms), t, x}] */
+    @JavascriptInterface
+    public String notifPlan(String json) {
+        NkNotify.plan(act, json);
+        return "OK";
+    }
+
+    @JavascriptInterface
+    public void notifNow(String t, String x) {
+        NkNotify.show(act, (int) (System.currentTimeMillis() % 100000) + 200000, t, x);
+    }
 
     @JavascriptInterface
     public void openIn(String u) {

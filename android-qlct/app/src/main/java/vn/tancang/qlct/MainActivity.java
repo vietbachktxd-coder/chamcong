@@ -45,7 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
-    static final int REQ_PERMS = 11, REQ_CAMERA = 12, REQ_FILE = 21;
+    static final int REQ_PERMS = 11, REQ_CAMERA = 12, REQ_FILE = 21, REQ_NOTIF = 31;
     WebView web;
     ValueCallback<Uri[]> fileCb;
     Uri camUri;
