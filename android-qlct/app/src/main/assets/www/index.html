@@ -1648,6 +1648,8 @@ function nkAutoStart(){
   if(NT_OK())setTimeout(()=>{ntPlan();if(!lsGet("nkgs-ntasked",false)){lsSet("nkgs-ntasked",true);try{AndroidNK.notifPerm()}catch(e){}}},4000);
   if(NK_BGOK){const ls0=lsSet;lsSet=function(k,v){const r=ls0(k,v);if(Object.values(SY_LS).includes(k)||k==="nkgs-projects"){S.nkLocalDirty=true;S.nkDirtyAt=Date.now()}return r};
     setTimeout(()=>nkBgRun(false),2500);setInterval(nkSyncMini,4000);
+    /* Tự đồng bộ khi có mạng: kiểm tra mỗi 60 giây; chạy khi có dữ liệu chưa gửi, hoặc quá 30 phút chưa đồng bộ */
+    setInterval(()=>{if(S.nkBgWait||S.nkGoing||!NK_BR.hasNet())return;const pd=nkPend();const hasPend=!!(pd&&pd.collections&&Object.values(pd.collections).some(m=>m&&Object.keys(m).length));const last=+new Date(lsGet("nkgs-bg-ok",0)||0);if(S.nkLocalDirty||hasPend||Date.now()-last>30*60*1000)nkBgRun(false)},60000);
     /* chỉ đồng bộ khi mở phần mềm và khi thoát (chuyển ra ngoài, tắt) */
     const onExit=()=>{if(document.visibilityState!=="hidden"||nkPickBusy())return;if(S.dirty){try{clearTimeout(S.timer);save()}catch(e){}}if(S.nkLocalDirty&&!S.nkGoing&&NK_BR.hasNet()){S.nkExitSync=true;nkBgRun(false)}else if(S.nkLocalDirty){nkPrep()}};
     document.addEventListener("visibilitychange",onExit);window.addEventListener("pagehide",()=>{try{nkPrep()}catch(e){}});
