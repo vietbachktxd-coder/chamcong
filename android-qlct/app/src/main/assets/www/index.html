@@ -3038,6 +3038,11 @@ function crClean(r){
     trangThai:CV_ST.includes(s(r.trangThai))?s(r.trangThai):"Chưa xử lý",lienQuan:S.letters[s(r.lienQuan)]?s(r.lienQuan):"",capNhat:s(r.capNhat),
     trangThaiLienQuan:CV_ST.includes(s(r.trangThaiLienQuan))?s(r.trangThaiLienQuan):"",tomTat:s(r.tomTat)};
 }
+/* Công văn đã có đúng nội dung Claude vừa đọc thì coi là đã cập nhật, không ghi đè lại */
+function crSame(old,r){if(!old||!r)return false;const n=x=>String(x==null?"":x).replace(/\s+/g," ").trim().toLowerCase();
+  const keys=["ngay","trichYeu","yeuCau","han","donVi","trangThai"];let cmp=0;
+  for(const k of keys){if(!n(r[k]))continue;cmp++;if(n(old[k])!==n(r[k]))return false}
+  return cmp>0}
 function crDup(r){const k=x=>String(x||"").toLowerCase().replace(/\s+/g,"");if(!r.so)return "";return Object.keys(S.letters).find(id=>k(S.letters[id].so)===k(r.so))||""}
 function crRender(){const el=$("#crPanel");if(el&&S.view==="letters")el.outerHTML=crPanel()}
 async function crRun(){
@@ -3065,7 +3070,7 @@ async function crRun(){
       const opt={signal:S.crCtl.signal,cache:false,modelTier:"default",onText:({text})=>{const m=document.querySelector(`[data-crmsg="${S.crItems.indexOf(it)}"]`);if(m)m.textContent=`Claude đang đọc… ${text.length} ký tự`}};
       if(images.length)opt.images=images.slice(0,maxImg||1);
       const r=await sample.json(crPrompt(it.name,text,images.length>0),opt);
-      it.res=crClean(r);it.dup=crDup(it.res);it.st="done";it.msg="";
+      it.res=crClean(r);it.dup=crDup(it.res);it.upToDate=!!it.dup&&crSame(S.letters[it.dup],it.res);it.st="done";it.msg="";
     }catch(e){it.st="err";it.msg=e&&e.name==="AbortError"||e&&e.code==="aborted"?"Đã dừng":(e&&e.code?vbAIErr(e):(e&&e.message)||"Không đọc được")}
     crRender();
   }
@@ -3076,7 +3081,7 @@ function crItemHtml(it,i){
   let h=`<div class="card pad" style="display:flex;flex-direction:column;gap:6px;background:var(--surface-2)">
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="overflow-wrap:anywhere">${esc(it.name)}</b>${it.up?`<a class="chip" href="${esc(it.up.fileUrl)}" target="_blank" rel="noopener">Đã lưu file gốc</a>`:""}
     ${it.st==="err"?`<span class="chip bad">${esc(it.msg)}</span>`:it.st!=="done"?`<span class="chip warn" data-crmsg="${i}">${esc(it.msg||"Chờ đọc")}</span>`:""}
-    ${it.used?`<span class="chip ok">${esc(it.used)}</span>`:""}</div>`;
+    ${it.used?`<span class="chip ok">${esc(it.used)}</span>`:""}${it.upToDate?`<span class="chip ok">Đã cập nhật – không ghi lại</span>`:""}</div>`;
   if(r){
     h+=`<div style="font-weight:600">${esc(r.so||"(chưa rõ số)")} · ${vn(r.ngay)||"chưa rõ ngày"} · ${esc(r.chieu)}</div>
       <div>${esc(r.trichYeu)}</div>
@@ -3120,6 +3125,7 @@ function crAction(act,a){
   if(!it||!it.res)return;
   const r=it.res;
   if(act==="cv-radd"){
+    if(it.upToDate){toast("Công văn này đã cập nhật rồi, không cập nhật lại");return}
     if(it.dup){S.cvEdit=it.dup;S.cvDraft=Object.assign(cvEmpty(),clone(S.letters[it.dup]));delete S.cvDraft.updatedAt;
       ["ngay","noiGui","noiNhan","trichYeu","yeuCau","han","duAn"].forEach(k=>{if(!S.cvDraft[k]&&r[k])S.cvDraft[k]=r[k]})}
     else{S.cvEdit="new";S.cvDraft=Object.assign(cvEmpty(),{so:r.so,ngay:r.ngay||todayStr(),chieu:r.chieu,donVi:r.donVi||cvDv(r),noiGui:r.noiGui,noiNhan:r.noiNhan,trichYeu:r.trichYeu,yeuCau:r.yeuCau,han:r.han,duAn:r.duAn,trangThai:r.trangThai})}
