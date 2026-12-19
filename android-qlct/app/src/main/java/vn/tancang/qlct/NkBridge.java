@@ -1,0 +1,142 @@
+package vn.tancang.qlct;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.net.Uri;
+import android.os.Environment;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+
+import androidx.core.content.FileProvider;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+
+/* Cầu nối cho bản offline của Nhật ký giám sát (window.AndroidNK) */
+public class NkBridge {
+    private final Activity act;
+
+    public NkBridge(Activity a) { act = a; }
+
+    private File dir() {
+        File d = new File(act.getFilesDir(), "nk");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private File fileOf(String name) {
+        return new File(dir(), name.replaceAll("[^A-Za-z0-9_.-]", "_"));
+    }
+
+    private static void write(File f, byte[] b) throws Exception {
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); }
+    }
+
+    private static String read(File f) throws Exception {
+        FileInputStream in = new FileInputStream(f);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        in.close();
+        return bo.toString("UTF-8");
+    }
+
+    @JavascriptInterface
+    public String readText(String name) {
+        try {
+            File f = fileOf(name);
+            return f.exists() ? read(f) : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public String writeText(String name, String text) {
+        try {
+            write(fileOf(name), text.getBytes("UTF-8"));
+            return "";
+        } catch (Exception e) {
+            return "ERR " + e.getMessage();
+        }
+    }
+
+    @JavascriptInterface
+    public boolean hasNet() {
+        ConnectivityManager cm = (ConnectivityManager) act.getSystemService(Context.CONNECTIVITY_SERVICE);
+        NetworkInfo n = cm == null ? null : cm.getActiveNetworkInfo();
+        return n != null && n.isConnected();
+    }
+
+    @JavascriptInterface public boolean needLogin() { return false; }
+    @JavascriptInterface public String lastErr() { return ""; }
+    @JavascriptInterface public boolean isBg() { return false; }
+    @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+    @JavascriptInterface public String platform() { return "android"; }
+
+    /* Không có máy chủ đồng bộ trong bản này: ghi trạng thái "nodb" */
+    @JavascriptInterface
+    public void bgSync() { writeText("bgstatus", "nodb"); }
+
+    @JavascriptInterface public String bgDone() { return ""; }
+    @JavascriptInterface public void goOnline() { }
+    @JavascriptInterface public void goOffline() { }
+    @JavascriptInterface public boolean notifPerm() { return false; }
+    @JavascriptInterface public void notifPlan(String json) { }
+    @JavascriptInterface public String notifState() { return ""; }
+    @JavascriptInterface public void notifNow(String t, String x) { }
+
+    @JavascriptInterface
+    public void openIn(String u) {
+        openUrl(u);
+    }
+
+    @JavascriptInterface
+    public void openUrl(String u) {
+        act.runOnUiThread(() -> {
+            try {
+                act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)));
+            } catch (Exception e) { }
+        });
+    }
+
+    /* Lưu file. share=true: mở menu chia sẻ (chọn Google Drive). share=false: lưu vào thư mục Download/NhatKyGiamSat */
+    @JavascriptInterface
+    public String saveFile(String name, String b64, String mime, boolean share) {
+        try {
+            byte[] data = Base64.decode(b64, Base64.DEFAULT);
+            String type = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
+            if (share) {
+                File d = new File(act.getCacheDir(), "cam");
+                d.mkdirs();
+                final File f = new File(d, name.replaceAll("[^\\p{L}\\p{N} ._-]", "_"));
+                write(f, data);
+                Uri u = FileProvider.getUriForFile(act, "vn.tancang.qlct.files", f);
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(type);
+                i.putExtra(Intent.EXTRA_STREAM, u);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                act.runOnUiThread(() -> act.startActivity(Intent.createChooser(i, "Lưu hoặc gửi file")));
+                return "OK";
+            }
+            File d = new File(act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "NhatKyGiamSat");
+            d.mkdirs();
+            File f = new File(d, name.replaceAll("[^\\p{L}\\p{N} ._-]", "_"));
+            write(f, data);
+            return "OK " + f.getAbsolutePath();
+        } catch (Exception e) {
+            return "ERR " + e.getMessage();
+        }
+    }
+
+    @JavascriptInterface
+    public String storeFile(String name, String b64, String mime) {
+        return saveFile(name, b64, mime, false);
+    }
+}

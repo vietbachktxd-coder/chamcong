@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.addJavascriptInterface(new Bridge(), "QLCTNative");
+        web.addJavascriptInterface(new NkBridge(this), "AndroidNK");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -145,7 +146,7 @@ public class MainActivity extends Activity {
         });
 
         askPermissions();
-        if (!handleIntent(getIntent())) web.loadUrl(BuildConfig.APP_URL);
+        if (!handleIntent(getIntent())) web.loadUrl("file:///android_asset/www/index.html");
         Updater.schedule(this);
         if (getIntent() != null && getIntent().getBooleanExtra("update", false)) Updater.check(this, true);
     }
