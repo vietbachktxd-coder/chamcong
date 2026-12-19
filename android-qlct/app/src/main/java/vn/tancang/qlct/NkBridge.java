@@ -60,12 +60,12 @@ public class NkBridge {
     }
 
     @JavascriptInterface
-    public String writeText(String name, String text) {
+    public boolean writeText(String name, String text) {
         try {
             write(fileOf(name), text.getBytes("UTF-8"));
-            return "";
+            return true;
         } catch (Exception e) {
-            return "ERR " + e.getMessage();
+            return false;
         }
     }
 
