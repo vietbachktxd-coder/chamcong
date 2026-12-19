@@ -153,8 +153,18 @@ public class NkBridge {
                 Intent i = new Intent(Intent.ACTION_SEND);
                 i.setType(type);
                 i.putExtra(Intent.EXTRA_STREAM, u);
+                /* ClipData + quyền đọc: để app Google Drive (và các app khác trong menu) đọc được file */
+                i.setClipData(android.content.ClipData.newRawUri(name, u));
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                act.runOnUiThread(() -> act.startActivity(Intent.createChooser(i, "Lưu hoặc gửi file")));
+                Intent chooser = Intent.createChooser(i, "Lưu hoặc gửi file");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                act.runOnUiThread(() -> {
+                    try {
+                        act.startActivity(chooser);
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(act, "Không mở được menu chia sẻ: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
                 return "OK";
             }
             File d = new File(act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "NhatKyGiamSat");
