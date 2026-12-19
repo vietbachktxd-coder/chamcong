@@ -8277,7 +8277,7 @@ function viewTongQuan(){const td=todayStr();const ps=sortedProjects().filter(p=>
     ["Cảnh báo",String(W.length),W.filter(w=>w.lv==="bad").length+" nghiêm trọng",W.some(w=>w.lv==="bad")?"bad":W.length?"warn":"ok"],
     ["Việc quá hạn",String(tasksOver.length),tasksSoon.length+" việc đến hạn 7 ngày",tasksOver.length?"bad":"ok","qc-gotask"],
     ["Công văn quá hạn",String(cvOver.length),hdSoon.length+" HĐ đến hạn 30 ngày",cvOver.length?"warn":"ok","qc-gocv"]];
-  let h=pageHead("Tổng quan","Bảng điều hành: bấm vào dự án, cảnh báo hoặc tháng trên biểu đồ để xem chi tiết.");
+  let h=pageHead("Tổng quan","Bảng điều hành: bấm vào dự án, cảnh báo hoặc tháng trên biểu đồ để xem chi tiết.")+`<div style="margin-bottom:12px">${tqCharts()}</div>`;
   const KH=`<div class="qck qck-big">${K.map(([l,v,s,c,a])=>`<${a?`button type="button" class="ro-ok" data-act="${a}"`:"div"} ${c?`data-c="${c}"`:""}><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(s)}</small></${a?"button":"div"}>`).join("")}</div>`;
   const PL=(S.qcAllP?R:act).slice().sort((a,b)=>({dang:0,chua:1,da:2}[a.ph]-{dang:0,chua:1,da:2}[b.ph])||b.F.warn.length-a.F.warn.length);
   const row=r=>{const nb=r.F.warn.filter(w=>w.lv==="bad").length;const st=nb||r.late?"bad":r.F.warn.length?"warn":"ok";const E=qcEvm(r.p.id);const op=S.tqOpen===r.p.id;
@@ -8291,7 +8291,7 @@ function viewTongQuan(){const td=todayStr();const ps=sortedProjects().filter(p=>
       ${act.length<R.length?`<button class="btn ghost ro-ok" data-act="qc-allp" style="align-self:flex-start">${S.qcAllP?"Chỉ hiện dự án đang thi công, có cảnh báo":"Hiện tất cả "+R.length+" dự án"}</button>`:""}</section></div>
     <div class="tqcol"><section class="card pad" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center"><span class="label" style="flex:1">Cảnh báo cần xử lý</span><span class="chip ${W.length?"warn":"ok"}">${W.length}</span></div>
       ${W.length?W.slice(0,S.qcWAll?200:5).map(w=>`<button type="button" class="ro-ok qcw" data-act="tq-p" data-id="${esc(w.pid)}" data-c="${w.lv}"><b>${esc(w.pn)}</b><span>${w.lv==="bad"?"⛔":"⚠"} ${esc(w.t)}</span></button>`).join("")+(W.length>5?`<button class="btn ghost ro-ok" data-act="qc-wall">${S.qcWAll?"Thu gọn":"Xem tất cả "+W.length+" cảnh báo"}</button>`:""):`<span class="muted">Không có cảnh báo.</span>`}</section>
-      ${qcCashChart(qcCash(ps.map(p=>p.id)),"Dòng tiền giải ngân",{n:12})}</div></div>${KH}<div style="margin-top:12px">${tqCharts()}</div>
+      ${qcCashChart(qcCash(ps.map(p=>p.id)),"Dòng tiền giải ngân",{n:12})}</div></div>${KH}
 
 `;
   return h}
