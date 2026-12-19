@@ -135,6 +135,29 @@ final class Updater {
         } finally { busy = false; }
     }
 
+    /* Nơi công bố bản mới: version.json và QuanLyCongTrinh.apk do CI đẩy lên nhánh qlct-apk */
+    static final String LATEST_URL = "https://raw.githubusercontent.com/vietbachktxd-coder/chamcong/qlct-apk/version.json";
+    static final String APK_BASE = "https://raw.githubusercontent.com/vietbachktxd-coder/chamcong/qlct-apk/";
+
+    /** Đọc thông tin bản mới nhất từ máy chủ rồi lưu lại (gọi trong luồng nền). */
+    static void fetchLatest(Context c) {
+        try {
+            HttpURLConnection h = open(LATEST_URL);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            try (InputStream in = h.getInputStream()) {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            } finally { h.disconnect(); }
+            JSONObject j = new JSONObject(bo.toString("UTF-8"));
+            if (j.optInt("versionCode", 0) <= 0) return;
+            String apk = j.optString("apk", "");
+            if (!apk.startsWith("http")) apk = APK_BASE + apk;
+            j.put("apk", apk);
+            prefs(c).edit().putString("latest", j.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
     /** Tác vụ nền định kỳ: có bản mới thì tự cài (Android 12+) hoặc báo. */
     static void background(Context c) {
         JSONObject j = stored(c);

@@ -149,6 +149,11 @@ public class MainActivity extends Activity {
         askPermissions();
         if (!handleIntent(getIntent())) web.loadUrl("file:///android_asset/www/index.html");
         Updater.schedule(this);
+        /* Mỗi lần mở app: kiểm tra bản mới; có bản mới thì cài (Android 12+ cài tự động nếu được phép) */
+        new Thread(() -> {
+            Updater.fetchLatest(this);
+            runOnUiThread(() -> Updater.check(this, false));
+        }).start();
         if (getIntent() != null && getIntent().getBooleanExtra("update", false)) Updater.check(this, true);
     }
 
