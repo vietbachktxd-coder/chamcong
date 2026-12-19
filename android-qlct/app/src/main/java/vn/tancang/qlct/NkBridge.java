@@ -19,9 +19,11 @@ import java.io.FileOutputStream;
 
 /* Cầu nối cho bản offline của Nhật ký giám sát (window.AndroidNK) */
 public class NkBridge {
-    private final Activity act;
+    private final MainActivity act;
+    private final boolean bg;
 
-    public NkBridge(Activity a) { act = a; }
+    /* bg = true: WebView ẩn dùng để đồng bộ nền */
+    public NkBridge(MainActivity a, boolean isBg) { act = a; bg = isBg; }
 
     private File dir() {
         File d = new File(act.getFilesDir(), "nk");
@@ -74,19 +76,31 @@ public class NkBridge {
         return n != null && n.isConnected();
     }
 
-    @JavascriptInterface public boolean needLogin() { return false; }
+    @JavascriptInterface public boolean needLogin() { return !MainActivity.hasSession(); }
     @JavascriptInterface public String lastErr() { return ""; }
-    @JavascriptInterface public boolean isBg() { return false; }
+    @JavascriptInterface public boolean isBg() { return bg; }
     @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
     @JavascriptInterface public String platform() { return "android"; }
 
-    /* Không có máy chủ đồng bộ trong bản này: ghi trạng thái "nodb" */
+    /* Đồng bộ nền: mở bản online ẩn (có đăng nhập) để gộp dữ liệu chờ đồng bộ, xong gọi nkBgSynced */
     @JavascriptInterface
-    public void bgSync() { writeText("bgstatus", "nodb"); }
+    public void bgSync() { if (!bg) act.nkBgStart(); }
 
-    @JavascriptInterface public String bgDone() { return ""; }
-    @JavascriptInterface public void goOnline() { }
-    @JavascriptInterface public void goOffline() { }
+    @JavascriptInterface
+    public String bgDone() { if (bg) act.nkBgDone(); return ""; }
+
+    /* Mở bản online trên màn hình (cần mạng). Trả về OK, NONET */
+    @JavascriptInterface
+    public String goOnline() {
+        if (bg) return "OK";
+        if (!hasNet()) return "NONET";
+        act.runOnUiThread(act::nkGoOnline);
+        return "OK";
+    }
+
+    /* Quay lại bản offline chạy độc lập */
+    @JavascriptInterface
+    public void goOffline() { if (!bg) act.runOnUiThread(act::nkGoOffline); }
     @JavascriptInterface public boolean notifPerm() { return false; }
     @JavascriptInterface public void notifPlan(String json) { }
     @JavascriptInterface public String notifState() { return ""; }

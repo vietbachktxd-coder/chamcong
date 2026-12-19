@@ -33,6 +33,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.ViewGroup;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.addJavascriptInterface(new Bridge(), "QLCTNative");
-        web.addJavascriptInterface(new NkBridge(this), "AndroidNK");
+        web.addJavascriptInterface(new NkBridge(this, false), "AndroidNK");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -152,6 +153,48 @@ public class MainActivity extends Activity {
     }
 
     boolean loginShown = false;
+
+    /* Bản offline (Nhật ký) ↔ bản online trên màn hình */
+    void nkGoOnline() { web.loadUrl(BuildConfig.APP_URL); }
+
+    void nkGoOffline() { web.loadUrl("file:///android_asset/www/index.html"); }
+
+    WebView nkBg;
+    Runnable nkBgTimeout;
+
+    /* Mở WebView ẩn tới bản online để gộp dữ liệu chờ đồng bộ (cần đã đăng nhập) */
+    void nkBgStart() {
+        runOnUiThread(() -> {
+            if (nkBg != null) return;
+            WebView b = new WebView(this);
+            WebSettings s = b.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setDatabaseEnabled(true);
+            s.setUserAgentString(s.getUserAgentString() + " QLCTApp/" + BuildConfig.VERSION_NAME);
+            b.addJavascriptInterface(new NkBridge(this, true), "AndroidNK");
+            b.setWebViewClient(new WebViewClient());
+            ((ViewGroup) getWindow().getDecorView()).addView(b, new ViewGroup.LayoutParams(1, 1));
+            nkBg = b;
+            nkBgTimeout = () -> nkBgFinish(false);
+            web.postDelayed(nkBgTimeout, 170000);
+            b.loadUrl(BuildConfig.APP_URL);
+        });
+    }
+
+    void nkBgDone() { runOnUiThread(() -> nkBgFinish(true)); }
+
+    void nkBgFinish(boolean ok) {
+        if (nkBgTimeout != null) { web.removeCallbacks(nkBgTimeout); nkBgTimeout = null; }
+        WebView b = nkBg;
+        nkBg = null;
+        if (b == null) return;
+        if (!ok) new NkBridge(this, false).writeText("bgstatus", "nodb");
+        ViewGroup p = (ViewGroup) b.getParent();
+        if (p != null) p.removeView(b);
+        b.destroy();
+        web.evaluateJavascript("if(window.nkBgSynced)nkBgSynced();", null);
+    }
 
     static boolean hasSession() {
         try { String c = CookieManager.getInstance().getCookie("https://claude.ai"); return c != null && c.contains("sessionKey"); } catch (Exception e) { return false; }
