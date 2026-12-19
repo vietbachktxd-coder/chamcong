@@ -112,6 +112,14 @@ public class NkBridge {
 
     @JavascriptInterface public boolean notifState() { return NkNotify.enabled(act); }
 
+    /* Cỡ chữ của WebView (%, 80–200) */
+    @JavascriptInterface
+    public void setTextZoom(int z) {
+        if (bg) return;
+        final int v = Math.max(80, Math.min(200, z));
+        act.runOnUiThread(() -> act.web.getSettings().setTextZoom(v));
+    }
+
     /* Đặt lịch nhắc: json = [{id, at (ms), t, x}] */
     @JavascriptInterface
     public String notifPlan(String json) {
