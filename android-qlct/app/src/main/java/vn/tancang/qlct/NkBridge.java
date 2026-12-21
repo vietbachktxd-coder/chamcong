@@ -16,6 +16,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /* Cầu nối cho bản offline của Nhật ký giám sát (window.AndroidNK) */
 public class NkBridge {
@@ -45,6 +49,56 @@ public class NkBridge {
         byte[] buf = new byte[8192];
         int n;
         while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        in.close();
+        return bo.toString("UTF-8");
+    }
+
+    /* Gọi máy chủ Apps Script đồng bộ (POST JSON, theo chuyển hướng). Trả về chuỗi JSON. */
+    @JavascriptInterface
+    public String httpSync(String url, String body) {
+        try {
+            String cur = url;
+            boolean post = body != null;
+            for (int hop = 0; hop < 5; hop++) {
+                HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(180000);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("Content-Type", "text/plain;charset=utf-8");
+                if (post) {
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    byte[] b = body.getBytes("UTF-8");
+                    c.setFixedLengthStreamingMode(b.length);
+                    try (OutputStream o = c.getOutputStream()) { o.write(b); }
+                }
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String loc = c.getHeaderField("Location");
+                    c.disconnect();
+                    if (loc == null) break;
+                    cur = new URL(new URL(cur), loc).toString();
+                    post = false;
+                    continue;
+                }
+                InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                String res = in == null ? "" : readAll(in);
+                c.disconnect();
+                if (code >= 400) return "{\"ok\":false,\"error\":\"HTTP " + code + "\"}";
+                return res;
+            }
+            return "{\"ok\":false,\"error\":\"Chuyển hướng quá nhiều\"}";
+        } catch (Exception e) {
+            String m = String.valueOf(e.getMessage()).replace("\\", "/").replace("\"", "'");
+            return "{\"ok\":false,\"error\":\"" + m + "\"}";
+        }
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) != -1) bo.write(buf, 0, n);
         in.close();
         return bo.toString("UTF-8");
     }

@@ -1516,6 +1516,65 @@ async function bkApply(){
     try{await S.db.doc(c+"/"+id).set(v)}catch(e){bad++}n++;if(n%20===0){S.bkMsg=`Đang khôi phục ${n}/${total}…`;render()}}
   S.bkBusy=false;S.bkRestore=null;S.bkMsg=`Đã khôi phục ${n-bad}/${total} mục từ bản sao lưu ngày ${new Date(r.data.createdAt).toLocaleString("vi-VN")}.${bad?` ${bad} mục không ghi được.`:""}`;render();
 }
+/* ---------- Đồng bộ cơ sở dữ liệu với Google Sheets ----------
+   Mỗi dòng: key (bộ sưu tập/mã), part (số phần khi dữ liệu dài), json (nội dung), updatedAt.
+   Quy tắc: bản trên máy đang mở được ưu tiên khi cùng có thay đổi; xóa dữ liệu chưa đồng bộ xóa trên Sheet. */
+const SH_ID="1zDC4V39RBga5RYKKkdjjNOG0W2cdibvj3v5F27X4qCM",SH_TAB="Trang tính1",SH_SRV="Google Sheets",SH_CHUNK=20000,SH_BATCH=100,SH_MAXB=60000;
+function shHash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h+":"+s.length}
+async function shLocal(){const d=await bkCollect();const rows={};for(const [c,m] of Object.entries(d.collections)){if(c==="config")continue;for(const [id,v] of Object.entries(m))rows[c+"/"+id]=JSON.stringify(v)}return rows}
+function shCardHtml(){const last=lsGet("nkgs-sh-last","");return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Cơ sở dữ liệu Google Sheets</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(last?"Lần đồng bộ gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):"Chưa đồng bộ lần nào")}</p><div class="toolrow" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="sh-push"${S.shBusy?" disabled":""}>Đẩy lên Sheet</button><button class="btn" data-act="sh-pull"${S.shBusy?" disabled":""}>Kéo về từ Sheet</button></div></section>`}
+async function shPush(mcp,rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
+  for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h,t};
+    const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
+  const data=[["key","part","json","updatedAt"]].concat(out);const oldN=+(meta.__n||0);
+  const gr=await mcp.callTool(SH_SRV,"get_spreadsheet",{spreadsheetId:SH_ID,fields:["sheets.properties.gridProperties"]});const gq=psPayload(gr)||{};const gsh=((gq.content||gq).sheets||[])[0];const have=gsh&&gsh.properties&&gsh.properties.gridProperties?+gsh.properties.gridProperties.rowCount:0;
+  if(have&&have<data.length+50)await mcp.callTool(SH_SRV,"update_spreadsheet",{spreadsheetId:SH_ID,requests:[{appendDimension:{sheetId:0,dimension:"ROWS",length:data.length+500-have}}]});
+  const batches=[];let cur=[],sz=0;for(const r of data){const n=r.reduce((a,x)=>a+String(x).length,0)+40;if(cur.length&&(cur.length>=SH_BATCH||sz+n>SH_MAXB)){batches.push(cur);cur=[];sz=0}cur.push(r);sz+=n}if(cur.length)batches.push(cur);
+  let row=1;for(const part of batches){const a=row,b=row+part.length-1;row=b+1;await mcp.callTool(SH_SRV,"update_values",{spreadsheetId:SH_ID,range:`${SH_TAB}!A${a}:D${b}`,values:part})}
+  if(oldN>data.length){const blank=Array.from({length:oldN-data.length},()=>["","","",""]);await mcp.callTool(SH_SRV,"update_values",{spreadsheetId:SH_ID,range:`${SH_TAB}!A${data.length+1}:D${oldN}`,values:blank})}
+  lsSet("nkgs-sh-meta",Object.assign(nm,{__n:data.length}));lsSet("nkgs-sh-last",now);return Object.keys(rows).length}
+async function shPull(mcp,rows){const r=await mcp.callTool(SH_SRV,"get_values",{spreadsheetId:SH_ID,range:`${SH_TAB}!A1:D`});const p=psPayload(r)||{};const vals=p.values||(p.content&&p.content.values)||[];
+  const parts={},ts={};for(const row of vals.slice(1)){const [k,pt,js,t]=row;if(!k)continue;(parts[k]=parts[k]||[])[+pt||0]=js||"";ts[k]=!ts[k]||String(t)>ts[k]?String(t||""):ts[k]}
+  const meta=lsGet("nkgs-sh-meta",{});let n=0;
+  for(const k of Object.keys(parts)){const txt=parts[k].join("");const pm=meta[k]||{};const lh=rows[k]!==undefined?shHash(rows[k]):null;const localChanged=lh!==null&&(!pm.h||pm.h!==lh);
+    if(localChanged)continue;
+    if(lh!==null&&pm.h===lh&&pm.t===ts[k])continue;
+    try{const obj=JSON.parse(txt);const i=k.indexOf("/");await S.db.doc(k.slice(0,i)+"/"+k.slice(i+1)).set(obj);meta[k]={h:shHash(txt),t:ts[k]};n++}catch(e){}}
+  lsSet("nkgs-sh-meta",meta);lsSet("nkgs-sh-last",new Date().toISOString());return n}
+async function shRun(dir){if(NK_PHONE&&shPhoneOk())return shRunPhone(dir);if(S.shBusy)return;S.shBusy=true;S.shMsg=dir==="push"?"Đang đẩy dữ liệu lên Sheet…":"Đang kéo dữ liệu từ Sheet…";render();
+  try{const mcp=await psMcp();if(!mcp)throw new Error("Chưa kết nối được Google Sheets");if(dir==="pull"&&!S.db)throw new Error("Cần kết nối mạng để kéo dữ liệu về");
+    const rows=await shLocal();const n=dir==="push"?await shPush(mcp,rows):await shPull(mcp,rows);S.shMsg=(dir==="push"?"Đã đẩy ":"Đã cập nhật ")+n+" mục";toast(S.shMsg)}
+  catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,120);toast(S.shMsg)}
+  S.shBusy=false;render()}
+/* ---------- Đồng bộ trên điện thoại (bản offline) qua Apps Script ---------- */
+const SH_PL={logs:"nkgs-logs",letters:"nkgs-letters",contracts:"nkgs-hd",schedule:"nkgs-sched",tasks:"nkgs-tasks",surveys:"nkgs-surveys",weekly:"nkgs-weekly",drafts:"nkgs-drafts",reports:"nkgs-reports"};
+function shPhoneOk(){return !!(NK_BR&&typeof NK_BR.httpSync==="function")}
+function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.url||!c.token)throw new Error("Chưa nhập địa chỉ và mã bí mật của máy chủ đồng bộ");
+  const r=NK_BR.httpSync(c.url,JSON.stringify(Object.assign({action:action,token:c.token},body||{})));let j=null;try{j=JSON.parse(r)}catch(e){}
+  if(!j)throw new Error("Máy chủ không phản hồi");if(!j.ok)throw new Error(j.error||"Lỗi máy chủ");return j}
+function shPhoneCardHtml(){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
+  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu (bản điện thoại)</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(last?"Lần đồng bộ gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):"Chưa đồng bộ lần nào")}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (URL kết thúc bằng /exec)" value="${esc(c.url||"")}"><input id="sh-cfg-tok" type="password" style="${inp}" placeholder="Mã bí mật" value="${esc(c.token||"")}"><div class="toolrow" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="sh-push"${S.shBusy?" disabled":""}>Đẩy lên Sheet</button><button class="btn" data-act="sh-pull"${S.shBusy?" disabled":""}>Kéo về từ Sheet</button></div></section>`}
+function shBuild(rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
+  for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h:h,t:t};
+    const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
+  return {data:[["key","part","json","updatedAt"]].concat(out),nm:nm,now:now}}
+function shPushPhone(rows){const b=shBuild(rows);shPhoneCall("put",{rows:b.data});lsSet("nkgs-sh-meta",Object.assign(b.nm,{__n:b.data.length}));lsSet("nkgs-sh-last",b.now);return Object.keys(rows).length}
+function shApplyRemote(vals,rows,sink){const parts={},ts={};for(const row of vals.slice(1)){const k=row[0],pt=row[1],js=row[2],t=row[3];if(!k)continue;(parts[k]=parts[k]||[])[+pt||0]=js||"";ts[k]=!ts[k]||String(t)>ts[k]?String(t||""):ts[k]}
+  const meta=lsGet("nkgs-sh-meta",{});let n=0;
+  for(const k of Object.keys(parts)){const txt=parts[k].join("");const pm=meta[k]||{};const lh=rows[k]!==undefined?shHash(rows[k]):null;const localChanged=lh!==null&&(!pm.h||pm.h!==lh);
+    if(localChanged)continue;if(lh!==null&&pm.h===lh&&pm.t===ts[k])continue;
+    try{const obj=JSON.parse(txt);const i=k.indexOf("/");if(sink(k.slice(0,i),k.slice(i+1),obj)!==false){meta[k]={h:shHash(txt),t:ts[k]};n++}}catch(e){}}
+  lsSet("nkgs-sh-meta",meta);lsSet("nkgs-sh-last",new Date().toISOString());return n}
+function shPullPhone(rows){const j=shPhoneCall("get",{});const vals=j.values||[];const buf={};
+  const n=shApplyRemote(vals,rows,(c,id,obj)=>{if(c==="projects"||SH_PL[c]){(buf[c]=buf[c]||{})[id]=obj;return true}return false});
+  for(const c of Object.keys(buf)){
+    if(c==="projects"){const m={};lsGet("nkgs-projects",[]).forEach(p=>{m[p.id]=p});Object.assign(m,buf[c]);lsSet("nkgs-projects",Object.values(m))}
+    else{lsSet(SH_PL[c],Object.assign(lsGet(SH_PL[c],{}),buf[c]))}}
+  return n}
+async function shRunPhone(dir){if(S.shBusy)return;S.shBusy=true;S.shMsg=dir==="push"?"Đang đẩy dữ liệu lên Sheet…":"Đang kéo dữ liệu từ Sheet…";render();
+  try{const rows=await shLocal();const n=dir==="push"?shPushPhone(rows):shPullPhone(rows);S.shMsg=(dir==="push"?"Đã đẩy ":"Đã cập nhật ")+n+" mục";toast(S.shMsg);if(dir==="pull"&&n>0)setTimeout(()=>location.reload(),1200)}
+  catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,160);toast(S.shMsg)}
+  S.shBusy=false;render()}
 function backupCard(){
   const last=S.psCfg.lastBackup||lsGet("nkgs-lastbk","");const old=!last||Date.now()-new Date(last).getTime()>7*864e5;const r=S.bkRestore;
   return `<section class="card pad" style="display:flex;flex-direction:column;gap:12px">
@@ -1597,6 +1656,10 @@ function nkZoomSet(v){v=Math.max(80,Math.min(200,Math.round(v/10)*10));lsSet("nk
 /* Nơi lưu dữ liệu tải về: chọn thư mục hoặc quay về Tải xuống mặc định */
 function nkFolderHtml(){let loc="Tải xuống › NhatKyGiamSat (mặc định)";try{loc=String(NK_BR.getSaveLocation())}catch(e){}return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Nơi lưu dữ liệu tải về</span><p class="hint" style="margin:0">${esc(loc)}</p><div class="toolrow" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="nk-folder">Chọn nơi lưu</button><button class="btn" data-act="nk-folder-reset">Về mặc định</button></div></section>`}
 window.nkFolderChanged=function(){render()};
+/* Bản web (trình duyệt máy tính Chrome/Edge): chọn thư mục lưu bằng File System Access, nhớ trong IndexedDB */
+function nkIdb(op,key,val){return new Promise((res,rej)=>{const r=indexedDB.open("nkgs-fs",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onerror=()=>rej(r.error);r.onsuccess=()=>{const d=r.result,t=d.transaction("kv",op==="get"?"readonly":"readwrite"),s=t.objectStore("kv");const q=op==="get"?s.get(key):op==="set"?s.put(val,key):s.delete(key);q.onsuccess=()=>{d.close();res(q.result)};q.onerror=()=>{d.close();rej(q.error)}}})}
+async function nkSaveToDir(filename,blob){const h=S.saveDirHandle;if(!h)return false;let p=await h.queryPermission({mode:"readwrite"});if(p!=="granted")p=await h.requestPermission({mode:"readwrite"});if(p!=="granted")return false;const fh=await h.getFileHandle(filename,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();return true}
+function nkWebFolderHtml(){if(typeof window.showDirectoryPicker!=="function")return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Nơi lưu dữ liệu tải về</span><p class="hint" style="margin:0">Trình duyệt này không cho chọn thư mục. File tải về nằm trong thư mục Downloads (Tải xuống) của máy; xem bằng Ctrl+J.</p></section>`;const h=S.saveDirHandle;return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Nơi lưu dữ liệu tải về</span><p class="hint" style="margin:0">${h?"Đang lưu vào thư mục: "+esc(h.name):"Chưa chọn: file tải về vào thư mục Tải xuống của trình duyệt"}</p><div class="toolrow" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="nk-wfolder">Chọn thư mục</button><button class="btn" data-act="nk-wfolder-reset">Về mặc định</button></div></section>`}
 function nkZoomHtml(){const z=nkZoomGet();return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Cỡ chữ trên điện thoại</span>
   <p class="hint" style="margin:0">Phóng to hoặc thu nhỏ chữ trong toàn bộ phần mềm. Hiện tại: ${z}%.</p>
   <div class="toolrow" style="align-items:center"><button class="btn" data-act="nk-zoom" data-d="-10" aria-label="Thu nhỏ chữ" ${z<=80?"disabled":""}>A−</button><button class="btn" data-act="nk-zoom" data-d="0">Mặc định</button><button class="btn" data-act="nk-zoom" data-d="10" aria-label="Phóng to chữ" ${z>=200?"disabled":""}>A+</button></div></section>`}
@@ -1822,7 +1885,8 @@ function viewSettings(){
       <button class="btn" data-pact="toggle" data-pid="${esc(p.id)}">${p.active===false?"Hiện lại":"Ẩn"}</button><button class="btn ghost" data-act="cl-proj" data-pid="${esc(p.id)}" data-qw="1" title="Xoá dự án">🗑</button></div>`;
   });
   h+=`</div><div class="prow"><input id="newProject" placeholder="Tên dự án, công trình mới"><button class="btn primary" data-act="addp">Thêm</button></div></details>`;
-  h+=NK_SYNC?nkZoomHtml()+nkFolderHtml():"";
+  h+=(NK_SYNC?nkZoomHtml():"")+(NK_PHONE?nkFolderHtml():(typeof window.showDirectoryPicker==="function"||!NK_SYNC||typeof NK_BR.chooseSaveFolder!=="function"?nkWebFolderHtml():nkFolderHtml()));
+  if(!NK_PHONE)h+=shCardHtml();else if(shPhoneOk())h+=shPhoneCardHtml();
   h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Đồng bộ, sao lưu dữ liệu</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${syncCard()+backupCard()+(NK_PHONE?"":xlsmCard())}</div></details>`;
   return h;
 }
@@ -1931,6 +1995,7 @@ main.addEventListener("change",e=>{
   if(t.id==="nk-autoon"){lsSet("nkgs-autoonline",t.checked);return}
   if(t.id==="sy-auto"){psCfgSave({syDrive:t.checked});if(t.checked)syDriveAuto(false);return}
   if(t.id==="bk-file"){bkRead(t.files&&t.files[0]);t.value="";return}
+  if(t.id==="sh-cfg-url"||t.id==="sh-cfg-tok"){const c=lsGet("nkgs-sh-cfg",{});c[t.id==="sh-cfg-url"?"url":"token"]=String(t.value||"").trim();lsSet("nkgs-sh-cfg",c);toast("Đã lưu cấu hình đồng bộ");return}
   if(t.id==="bk-auto"){psCfgSave({autoBackup:t.checked});if(t.checked)bkAuto();return}
   if(t.id==="nkf-drive"){S.nkfDrive=t.checked;lsSet("nkgs-nkfdrive",t.checked);return}
   if(t.id==="pu-files"){puAddFiles(t.files);t.value="";return}
@@ -1994,8 +2059,10 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="nk-link"){const u=(($("#nkLink")||{}).value||"").trim();if(!/^https:\/\/([a-z0-9-]+\.)*claude\.ai\//i.test(u)){toast("Dán đúng liên kết bắt đầu bằng https://claude.ai/");return}if(NK_BR.openIn){NK_BR.openIn(u)}else toast("Cần cài bản phần mềm mới");return}
   if(act==="nk-home"){try{NK_BR.goOffline()}catch(e){}return}
   if(act==="nk-zoom"){const d=+(a.dataset.d||0);nkZoomSet(d?nkZoomGet()+d:100);return}
-  if(act==="nk-folder"){try{NK_BR.chooseSaveFolder()}catch(e){}return}
+  if(act==="nk-folder"){try{NK_BR.chooseSaveFolder()}catch(e){toast("Thiết bị này chưa chọn được thư mục")}return}
   if(act==="nk-folder-reset"){try{NK_BR.resetSaveFolder()}catch(e){}render();return}
+  if(act==="nk-wfolder"){window.showDirectoryPicker({mode:"readwrite"}).then(h=>{S.saveDirHandle=h;return nkIdb("set","dir",h)}).then(()=>{toast("Đã chọn thư mục: "+S.saveDirHandle.name);render()},e=>{if(!(e&&e.name==="AbortError"))toast("Trình duyệt này chưa cho chọn thư mục. Hãy mở trang bằng Chrome hoặc Edge trên máy tính")});return}
+  if(act==="nk-wfolder-reset"){S.saveDirHandle=null;nkIdb("del","dir").catch(()=>{});render();toast("Đã về thư mục Tải xuống mặc định");return}
   if(act==="nk-chrome"){try{NK_BR.openUrl(NK_ONLINE_URL)}catch(e){}return}
   if(act==="nk-snap"){if(nkEditing()){toast("Lưu hoặc đóng biểu mẫu đang mở trước khi nạp");return}S.nkBgSnap=false;if(nkSnapImport()){if(S.nkQuota){toast("Bộ nhớ trình duyệt trong máy đã đầy – chưa nạp đủ dữ liệu",6000);render();return}location.reload()}else{toast("Dữ liệu trong máy đã là bản mới nhất");render()}return}
   if(act==="nk-online"){nkOpenOnline(true);return}
@@ -2003,6 +2070,8 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="bk-down"){bkDownload();return}
   if(act==="bk-drive"){bkDrive(false);return}
   if(act==="bk-apply"){bkApply();return}
+  if(act==="sh-push"){shRun("push");return}
+  if(act==="sh-pull"){shRun("pull");return}
   if(act==="bk-cancel"){S.bkRestore=null;render();return}
   if(act==="inst-hide"){lsSet("nkgs-inst-hide",true);render();toast("Hướng dẫn cài đặt vẫn có ở thẻ Cài đặt");return}
   if(act.charAt(0)==="w"&&weekAction(act,a))return;
@@ -11159,7 +11228,11 @@ const CK_PHAPLY=[
 {f:"cp",vb:"Văn bản đã hết hiệu lực",hl:"Định mức 1784/BXD-VP, QĐ 957/QĐ-BXD, TT 12/2021/TT-BXD, NĐ 10/2021/NĐ-CP",ghi:"Chỉ dùng cho hồ sơ chuyển tiếp theo quy định.",url:""},
 {f:"vl",vb:"Nghị định 209/2026/NĐ-CP",hl:"Quản lý vật liệu xây dựng",ghi:"",url:""},
 {f:"qlc",vb:"Nghị định 212/2026/NĐ-CP",hl:"Điều kiện năng lực hoạt động xây dựng; cơ sở dữ liệu quốc gia",ghi:"",url:""},
-{f:"qlc",vb:"Nghị định 217/2026/NĐ-CP",hl:"Quản lý hoạt động xây dựng",ghi:"",url:""}
+{f:"qlc",vb:"Nghị định 217/2026/NĐ-CP",hl:"Quản lý hoạt động xây dựng",ghi:"",url:""},
+{f:"kt",vb:"Sổ tay Kiểm toán xây dựng – Nghiệp vụ kiểm toán & thẩm tra quyết toán",hl:"Nghiệp vụ kiểm toán và thẩm tra quyết toán vốn đầu tư dự án hoàn thành",ghi:"Tham khảo: kiểm tra hồ sơ pháp lý, nguồn vốn, chi phí đầu tư, công nợ và vật tư, thiết bị tồn đọng. Đối chiếu văn bản gốc trước khi dùng.",url:"https://www.kiemtoanxaydung.vn/chuyen-muc/so-tay-kiem-toan-xay-dung/nghiep-vu-kiem-toan/"},
+{f:"kt",vb:"Sổ tay Kiểm toán xây dựng – Kiểm tra hồ sơ pháp lý",hl:"Trang chuyên đề về kiểm tra hồ sơ pháp lý dự án",ghi:"Dùng làm gợi ý kiểm tra hồ sơ; không thay thế văn bản pháp luật hiện hành.",url:"https://www.kiemtoanxaydung.vn/chuyen-muc/so-tay-kiem-toan-xay-dung/nghiep-vu-kiem-toan/kiem-tra-ho-so-phap-ly/"},
+{f:"kt",vb:"Sổ tay Kiểm toán xây dựng – Kinh nghiệm kiểm toán dự án đầu tư",hl:"Giải pháp vượt qua thách thức trong kiểm toán dự án đầu tư",ghi:"Kinh nghiệm thực tế từ chuyên mục; đối chiếu với quy định hiện hành khi áp dụng.",url:"https://kiemtoanxaydung.vn/chuyen-muc/so-tay-kiem-toan-xay-dung/nghiep-vu-kiem-toan/kinh-nghiem-kiem-toan-du-an-dau-tu/"},
+{f:"kt",vb:"Sổ tay Kiểm toán xây dựng – Quản lý tài chính công",hl:"Ngân sách nhà nước, quản lý nợ công, vốn nhà nước tại doanh nghiệp",ghi:"Tham khảo khi kiểm tra nguồn vốn và chi phí dự án sử dụng vốn nhà nước.",url:"https://www.kiemtoanxaydung.vn/chuyen-muc/so-tay-kiem-toan-xay-dung/quan-ly-tai-chinh-cong/"}
 ,{"f": "qt", "vb": "Nghị định 254/2025/NĐ-CP (26/9/2025)", "hl": "Quản lý, thanh toán, quyết toán dự án sử dụng vốn đầu tư công; có hiệu lực từ ngày ký", "ghi": "Bãi bỏ Nghị định 99/2021/NĐ-CP, trừ trường hợp chuyển tiếp tại Điều 54. Kiểm tra Điều 54 khi hồ sơ đang dở.", "url": "https://thuvienphapluat.vn/phap-luat-nha-dat/nghi-dinh-254-2025-nd-cp-ve-von-dau-tu-cong-chinh-thuc-co-hieu-luc-khi-nao-8796.html"},
 {"f": "qt", "vb": "Thông tư 91/2025/TT-BTC (26/9/2025)", "hl": "Hướng dẫn thi hành Nghị định 254/2025/NĐ-CP (theo quyết định UBND Thanh Hóa)", "ghi": "Thành phần, số lượng hồ sơ quyết toán; đối chiếu bản gốc trước khi nộp.", "url": "https://luatvietnam.vn/hanh-chinh/quyet-dinh-3412-qd-ubnd-thanh-hoa-2025-cong-bo-thu-tuc-hanh-chinh-noi-bo-linh-vuc-quan-ly-dau-tu-cong-417069-d2.html"},
 {"f": "qt", "vb": "Nghị định 99/2021/NĐ-CP (đã hết hiệu lực)", "hl": "Quy định cũ về quyết toán vốn đầu tư công", "ghi": "Hết hiệu lực từ 26/9/2025; chỉ tham khảo cho hồ sơ chuyển tiếp.", "url": "https://thuvienphapluat.vn/hoi-dap-phap-luat/nghi-dinh-992021ndcp-con-hieu-luc-khong-138065031.html"},
@@ -11748,6 +11821,8 @@ async function boot(){
   const use=window.claude&&window.claude.use?n=>window.claude.use(n).catch(()=>null):async()=>null;
   const [db,downloads,user,assets]=await Promise.all([use("db"),use("downloads"),use("user"),use("assets")]);
   S.downloads=downloads;S.assets=assets;if(NK_PHONE)phoneShims();if(NK_HOST)nkAutoStart();
+  if(!NK_PHONE){try{S.saveDirHandle=await nkIdb("get","dir")||null}catch(e){S.saveDirHandle=null}
+    if(S.saveDirHandle||S.downloads){const base=S.downloads;S.downloads={save:async o=>{if(S.saveDirHandle){try{if(await nkSaveToDir(o.filename,o.data)){toast("Đã lưu "+o.filename+" vào thư mục "+S.saveDirHandle.name);return}}catch(e){}}if(!base)throw {code:"failed",message:"Trang này chưa được phép tải tệp xuống"};return base.save(o)}}}}
   use("sample").then(x=>{S.vbSample=x;if(x&&S.psBooted)setTimeout(psAuto,1500);if(x&&!main.contains(document.activeElement))render();if(S.view==="mau"&&S.vbEdit)vbAIRender()});
   if(user&&typeof user.can==="function"){try{const c=await user.can("data.write");S.canWrite=c===null?null:!!c}catch(e){S.canWrite=null}}else S.canWrite=null;
   if(!db){
