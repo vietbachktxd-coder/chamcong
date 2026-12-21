@@ -1936,7 +1936,10 @@ main.addEventListener("change",e=>{
   if(t.id==="thTlLoai"){S.thTlLoai=t.value;return}
   if(t.id==="thTlLoaiF"){S.thTlLoaiF=t.value;render();return}
   if(t.classList&&t.classList.contains("th-tlfile")){const fs=[...t.files];upFiles(fs).then(arr=>{if(!arr.length)return;const d=tdGet();d.tl=(d.tl||[]).concat(arr.map(x=>Object.assign(x,{hm:S.thTlHm||"",loai:S.thTlLoai||"Khác"})));tdMark();render();toast(`Đã tải ${arr.length} tài liệu`)});return}
-  if(t.classList&&t.classList.contains("htp")){const w=t.closest(".ht-cls");const h=w&&w.querySelector(".hth");if(h)h.innerHTML=hmOpts(t.value,"","— Chung cả dự án —");return}
+  if(t.classList&&t.classList.contains("htp")){const w=t.closest(".ht-cls");const h=w&&w.querySelector(".hth");if(h)h.innerHTML=hmOpts(t.value,"","— Chung cả dự án —");
+    const card=t.closest("section");const idEl=card&&card.querySelector("[data-id]");const cid=idEl?idEl.dataset.id:"";
+    if(cid&&t.value){htClassify(cid,t.value,(h&&h.value)||"").then(ok=>{render();if(ok)toast("Đã cập nhật vào "+shortProj(projName(t.value)))})}
+    return}
   if(t.id==="thNew"&&t.value){S.thOpen=t.value;S.tdHm="info";tdSwitch(t.value).then(()=>window.scrollTo(0,0));return}
   if(t.id==="tdPid"){if(S.tdSub==="hangmuc"&&S.thOpen)S.thOpen=t.value;tdSwitch(t.value);return}
   if(t.id==="tdHkSel"){if(S.hkDirty)hkSave();S.tdHk=S.tdHk||{};S.tdHk[S.tdPid]=t.value;S.hkId=t.value;render();return}
@@ -5794,7 +5797,7 @@ function viewInbox(){
   let h=`<div id="htPanel" style="display:flex;flex-direction:column;gap:8px">
   <section class="card" style="display:flex;flex-direction:column;gap:6px;padding:10px 12px">
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 auto">Hộp thư từ Claude</b><span class="chip ${nNew?"warn":"ok"}">${nNew?nNew+" chưa đọc":"Đã đọc hết"}</span><span class="chip">${all.length}</span>
-      ${S.db?`<button type="button" class="btn ghost ro-ok htic" data-act="ht-reload" title="Tải hộp thư và lấy văn bản mới từ Drive “Nhật ký giám sát/Từ Claude”" aria-label="Tải hộp thư và lấy văn bản mới" ${S.htDrvBusy?"disabled":""}>${S.htDrvBusy?"…":"↻ Tải, cập nhật"}</button>`:""}<button type="button" class="btn ghost ro-ok htic" data-act="nk-reload" title="Tải lại từ Claude: đưa nội dung từ Hộp thư và Công việc vào nhật ký ngày đang xem" aria-label="Tải lại từ Claude" ${S.nkReloading?"disabled":""}>⟳ Tải lại từ Claude</button><button type="button" class="btn ghost ro-ok htic" data-act="ht-help" title="Hướng dẫn" aria-label="Hướng dẫn" aria-expanded="${!!S.htHelp}">ⓘ</button></div>
+      ${S.db?`<button type="button" class="btn ghost ro-ok htic" data-act="ht-reload" title="Lấy thư mới từ Claude và tự cập nhật các thư đã có dự án/công trình" aria-label="Cập nhật" ${S.htDrvBusy?"disabled":""}>${S.htDrvBusy?"Đang cập nhật…":"↻ Cập nhật"}</button>`:""}<button type="button" class="btn ghost ro-ok htic" data-act="nk-reload" title="Tải lại từ Claude: đưa nội dung từ Hộp thư và Công việc vào nhật ký ngày đang xem" aria-label="Tải lại từ Claude" ${S.nkReloading?"disabled":""}>⟳ Tải lại từ Claude</button><button type="button" class="btn ghost ro-ok htic" data-act="ht-help" title="Hướng dẫn" aria-label="Hướng dẫn" aria-expanded="${!!S.htHelp}">ⓘ</button></div>
     <div style="display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;font-size:12.5px" class="muted"><span>${esc(stTxt)}${all[0]&&all[0].createdAt?" · Thư mới nhất "+htTime(all[0].createdAt):""}</span>
       <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer;margin-left:auto"><input type="checkbox" id="ps-auto" style="width:16px;height:16px;margin:0" ${S.psAutoOn?"checked":""}> Tự cập nhật khi mở</label></div>
     ${S.htHelp?`<div class="hint" style="margin:0;display:flex;flex-direction:column;gap:6px"><span>Sau mỗi việc liên quan dự án trong các đoạn chat, Claude gửi bản tóm tắt vào đây. Thư kèm dữ liệu bóc tách được cập nhật thẳng vào Hợp đồng, Tiến độ, Công văn, Nhật ký, Công việc; mỗi thư có nút Hoàn tác.</span><span>Chọn <b>Dự án</b>, <b>Hạng mục</b> ở từng thư rồi bấm <b>Cập nhật</b>. Thư chưa rõ dự án nằm ở mục <b>Cần phân loại</b>.</span>${ai?"":`<span>Đang mở ngoài Claude: thư chỉ có lời tóm tắt sẽ được ghi vào Công việc của dự án; mở trong ứng dụng, trang web Claude để Claude đọc chi tiết.</span>`}</div>`:""}
@@ -5835,6 +5838,21 @@ function viewInbox(){
 }
 function htRender(){const el=$("#htPanel");if(el&&S.view==="congviec"&&S.qvSub==="hopthu"&&!el.contains(document.activeElement))el.outerHTML=viewInbox();qvHtBadge()}
 function qvHtBadge(){const n=htUnread();const b=document.querySelector('[data-act="qv-sub"][data-sub="hopthu"]');if(b)b.innerHTML="Hộp thư từ Claude"+(n?` <span class="lvb-n">${n}</span>`:"");const g=document.querySelector('[data-act="qv-grp"][data-g="claude"]');if(g)g.innerHTML="Từ Claude"+(n?` <span class="lvb-n">${n}</span>`:"")}
+/* Phân loại thư vào dự án/công trình; tự áp dụng ngay khi đã có dự án (không dùng Claude, không tốn token) */
+async function htClassify(id,pid,hm){const x=S.psInbox[id];if(!x||!pid)return false;const k=htKey(id);
+  try{await psPut("puInbox",id,Object.assign({},clone(x),{pid,hm}))}catch(e){toast("Không lưu được phân loại");return false}
+  const v=S.psSeen[k];if(v&&v.st!=="dang"){try{await psPut("puSeen",k,Object.assign({},clone(v),{pid,hm}))}catch(e){}}
+  const d=Object.assign({id},clone(S.psInbox[id]));
+  const onlyCls=d.daCo||(v&&(v.done||[]).some(z=>/^Đã có trong phần mềm|Đánh dấu đã đọc/.test(z)));
+  if(onlyCls||S.vbSample)return true;
+  return !!(await htApplyPlain(d,pid,hm))}
+/* Tự cập nhật mọi thư đã có dự án/công trình nhưng chưa áp dụng */
+async function htAutoAll(){if(S.vbSample||S.htAutoBusy)return 0;S.htAutoBusy=true;let n=0;
+  try{for(const y of htList()){const v=S.psSeen[htKey(y.id)]||{};const pid=y.pid||v.pid;if(!pid||y.daCo||htState(y).st!=="new")continue;
+    if(y.res&&typeof y.res==="object"){if(await htApplyRes(y))n++;continue}
+    if(await htApplyPlain(y,pid,y.hm||v.hm))n++}}
+  finally{S.htAutoBusy=false}
+  if(n)toast(`Đã tự cập nhật ${n} thư vào dự án/công trình`);return n}
 async function htAction(act,a){
   const id=a.dataset.id;const x=id&&S.psInbox[id]?Object.assign({id},S.psInbox[id]):null;
   if(act==="ht-f"){S.htF=a.dataset.k;render();return}
@@ -5861,7 +5879,7 @@ async function htAction(act,a){
     delete S.psSeen[k];S.puItems=S.puItems.filter(y=>y.key!==k);await htProcess([Object.assign({id},d)],true);return}
   if(act==="ht-redo"&&x){delete S.psSeen[htKey(id)];await htProcess([x],true);return}
   if(act==="ht-skip"&&x){await psMark({key:htKey(id),name:x.name||id,src:"inbox",srcLabel:"Hộp thư từ Claude",pid:x.pid||"",done:["Đánh dấu đã đọc, không cập nhật"]});render();return}
-  if(act==="ht-reload"){S.psInboxAt="";htRender();psInboxSub();setTimeout(()=>htAutoRes().then(()=>render()),1500);htDriveFetch(true);return}
+  if(act==="ht-reload"){S.psInboxAt="";htRender();psInboxSub();setTimeout(()=>htAutoRes().then(()=>render()),1500);htDriveFetch(true).then(()=>htAutoAll()).then(()=>render()).catch(()=>{});return}
   if(act==="ht-del"&&x){if(!S.htDelAsk||S.htDelAsk!==id){S.htDelAsk=id;render();setTimeout(()=>{if(S.htDelAsk===id){S.htDelAsk=null;htRender()}},5000);return}
     S.htDelAsk=null;try{await psPut("puInbox",id,Object.assign({},clone(S.psInbox[id]),{xoa:true}));render();toast("Đã xoá thư")}catch(e){toast("Không xoá được thư")}return}
   if(act==="ht-add"){const fm=S.htForm;["name","text"].forEach(k=>{const el=$("#ht-"+k);if(el)fm[k]=el.value});const el=$("#ht-pid");if(el)fm.pid=el.value;
@@ -11871,7 +11889,7 @@ async function boot(){
   db.collection("puSeen").limit(2000).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=clone(d.data())});S.psSeen=Object.assign(m,S.psSeen&&Object.fromEntries(Object.entries(S.psSeen).filter(([k])=>!m[k])));if(!S.psSeenOK){S.psSeenOK=true;if(S.psBooted)setTimeout(psAuto,500)}},()=>{});
   psInboxSub();
   db.doc("config/pu").onSnapshot(d=>{const v=d&&d.exists?clone(d.data()):null;if(v)S.psCfg=v},()=>{});
-  setTimeout(()=>{S.psBooted=true;psAuto();bkAuto()},9000);
+  setTimeout(()=>{S.psBooted=true;Promise.resolve(psAuto()).then(()=>htAutoAll()).then(()=>render()).catch(()=>{});bkAuto()},9000);
   db.collection("tasks").limit(1000).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=clone(d.data())});S.tasks=m;S.qvLoaded=true;if(!S.ksTs1){S.ksTs1=true;ksTaskSoon()}
     if(["congviec","day","letters","tiendo"].includes(S.view)&&!main.contains(document.activeElement)||(S.view==="khaosat"&&!S.ksEdit||((S.view==="tiendo"&&S.tdSub==="hopdong"))&&!S.hdEdit)&&!main.contains(document.activeElement))renderSoon();else qvBadge();
   },()=>{});
