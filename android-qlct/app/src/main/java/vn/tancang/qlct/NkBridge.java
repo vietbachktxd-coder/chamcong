@@ -152,7 +152,7 @@ public class NkBridge {
         try {
             byte[] data = Base64.decode(b64, Base64.DEFAULT);
             String type = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
-            if (share) {
+            if (share) try {
                 File d = new File(act.getCacheDir(), "cam");
                 d.mkdirs();
                 final File f = new File(d, name.replaceAll("[^\\p{L}\\p{N} ._-]", "_"));
@@ -174,15 +174,37 @@ public class NkBridge {
                     }
                 });
                 return "OK";
+            } catch (Exception shareErr) {
+                /* Không mở được menu chia sẻ: lưu dự phòng vào Tải xuống để không mất dữ liệu */
+                return "OK " + saveToDownloads(name, data);
             }
-            File d = new File(act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "NhatKyGiamSat");
-            d.mkdirs();
-            File f = new File(d, name.replaceAll("[^\\p{L}\\p{N} ._-]", "_"));
-            write(f, data);
-            return "OK " + f.getAbsolutePath();
+            return "OK " + saveToDownloads(name, data);
         } catch (Exception e) {
             return "ERR " + e.getMessage();
         }
+    }
+
+    /* Lưu vào Tải xuống/NhatKyGiamSat (Android 10+ dùng MediaStore, không cần quyền ghi bộ nhớ) */
+    private String saveToDownloads(String name, byte[] data) throws Exception {
+        String safe = name.replaceAll("[^\\p{L}\\p{N} ._-]", "_");
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe);
+            v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+            v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/NhatKyGiamSat");
+            Uri u = act.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (u == null) throw new Exception("Không tạo được file trong Tải xuống");
+            try (java.io.OutputStream o = act.getContentResolver().openOutputStream(u)) {
+                if (o == null) throw new Exception("Không ghi được file");
+                o.write(data);
+            }
+            return "Tải xuống/NhatKyGiamSat/" + safe;
+        }
+        File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "NhatKyGiamSat");
+        d.mkdirs();
+        File f = new File(d, safe);
+        write(f, data);
+        return f.getAbsolutePath();
     }
 
     @JavascriptInterface

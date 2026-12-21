@@ -1491,8 +1491,8 @@ async function bkDriveDir(names){
     if(!id)throw new Error("folder");cache[key]=id;parent=id;changed=true}
   if(changed)await psCfgSave({nkFolders:cache});return parent;
 }
-async function bkDriveShare(){if(S.bkBusy)return;S.bkBusy=true;S.bkMsg="Đang gom dữ liệu…";render();try{const data=await bkCollect();const blob=new Blob([JSON.stringify(data)],{type:"application/json"});const b=await nkB64(blob);const r=String(NK_BR.saveFile(bkName(),b,"application/json",true));if(r.startsWith("ERR"))throw new Error(r);await bkMark("Google Drive");S.bkMsg="Trong menu chia sẻ, chọn Google Drive › thư mục Nhật ký giám sát › Sao lưu dữ liệu, rồi bấm Lưu."}catch(e){S.bkMsg="Không tạo được file sao lưu"}S.bkBusy=false;render()}
-async function bkDrive(silent){if(NK_PHONE)return bkDriveShare();
+async function bkDriveShare(){if(S.bkBusy)return;S.bkBusy=true;S.bkMsg="Đang gom dữ liệu…";render();try{const data=await bkCollect();const blob=new Blob([JSON.stringify(data)],{type:"application/json"});const b=await nkB64(blob);const r=String(NK_BR.saveFile(bkName(),b,"application/json",true));if(r.startsWith("ERR"))throw new Error(r);await bkMark("Google Drive");S.bkMsg=r.length>3?"Chưa mở được menu chia sẻ nên đã lưu vào Tải xuống › NhatKyGiamSat: "+r.slice(3).split("/").pop()+". Vào Google Drive tải file lên nếu cần.":"Trong menu chia sẻ, chọn Google Drive › thư mục Nhật ký giám sát › Sao lưu dữ liệu, rồi bấm Lưu."}catch(e){S.bkMsg="Không tạo được file sao lưu: "+((e&&e.message)||e)}S.bkBusy=false;render()}
+async function bkDrive(silent){if(NK_SYNC){if(silent)return;return bkDriveShare()}
   if(S.bkBusy)return;S.bkBusy=true;S.bkMsg="Đang sao lưu lên Google Drive…";if(!silent)render();
   try{const data=await bkCollect();const txt=JSON.stringify(data);const dir=await bkDriveDir(["Nhật ký giám sát","Sao lưu dữ liệu"]);const mcp=await psMcp();
     const b64=await nkfB64(new Blob([txt],{type:"application/json"}));
