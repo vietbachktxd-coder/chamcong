@@ -186,6 +186,22 @@ public class NkBridge {
 
     /* Lưu vào Tải xuống/NhatKyGiamSat (Android 10+ dùng MediaStore, không cần quyền ghi bộ nhớ) */
     private String saveToDownloads(String name, byte[] data) throws Exception {
+        /* Ưu tiên thư mục người dùng đã chọn; không ghi được thì lưu vào Tải xuống */
+        String tree = act.nkSaveTree();
+        if (tree != null && !tree.isEmpty()) {
+            try {
+                Uri t = Uri.parse(tree);
+                Uri parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t));
+                String n = name.replaceAll("[^\\p{L}\\p{N} ._-]", "_");
+                String mime = n.endsWith(".json") ? "application/json" : "application/octet-stream";
+                Uri doc = android.provider.DocumentsContract.createDocument(act.getContentResolver(), parent, mime, n);
+                if (doc != null) {
+                    try (java.io.OutputStream o = act.getContentResolver().openOutputStream(doc)) {
+                        if (o != null) { o.write(data); return "Thư mục đã chọn/" + n; }
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
         String safe = name.replaceAll("[^\\p{L}\\p{N} ._-]", "_");
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             android.content.ContentValues v = new android.content.ContentValues();
@@ -205,6 +221,21 @@ public class NkBridge {
         File f = new File(d, safe);
         write(f, data);
         return f.getAbsolutePath();
+    }
+
+    /* Chọn / bỏ / xem nơi lưu dữ liệu */
+    @JavascriptInterface
+    public void chooseSaveFolder() { if (!bg) act.runOnUiThread(act::nkPickFolder); }
+
+    @JavascriptInterface
+    public void resetSaveFolder() { if (!bg) Updater.prefs(act).edit().remove("saveTree").apply(); }
+
+    @JavascriptInterface
+    public String getSaveLocation() {
+        String t = act.nkSaveTree();
+        if (t == null || t.isEmpty()) return "Tải xuống › NhatKyGiamSat (mặc định)";
+        String s = Uri.parse(t).getLastPathSegment();
+        return "Thư mục đã chọn: " + (s == null ? t : s.replace(':', '/'));
     }
 
     @JavascriptInterface

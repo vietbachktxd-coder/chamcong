@@ -1491,7 +1491,7 @@ async function bkDriveDir(names){
     if(!id)throw new Error("folder");cache[key]=id;parent=id;changed=true}
   if(changed)await psCfgSave({nkFolders:cache});return parent;
 }
-async function bkDriveShare(){if(S.bkBusy)return;S.bkBusy=true;S.bkMsg="Đang gom dữ liệu…";render();try{const data=await bkCollect();const blob=new Blob([JSON.stringify(data)],{type:"application/json"});const b=await nkB64(blob);const r=String(NK_BR.saveFile(bkName(),b,"application/json",true));if(r.startsWith("ERR"))throw new Error(r);await bkMark("Google Drive");S.bkMsg=r.length>3?"Chưa mở được menu chia sẻ nên đã lưu vào Tải xuống › NhatKyGiamSat: "+r.slice(3).split("/").pop()+". Vào Google Drive tải file lên nếu cần.":"Trong menu chia sẻ, chọn Google Drive › thư mục Nhật ký giám sát › Sao lưu dữ liệu, rồi bấm Lưu."}catch(e){S.bkMsg="Không tạo được file sao lưu: "+((e&&e.message)||e)}S.bkBusy=false;render()}
+async function bkDriveShare(){if(S.bkBusy)return;S.bkBusy=true;S.bkMsg="Đang gom dữ liệu…";render();try{const data=await bkCollect();const blob=new Blob([JSON.stringify(data)],{type:"application/json"});const b=await nkB64(blob);const custom=String(NK_BR.getSaveLocation()).startsWith("Thư mục");const r=String(NK_BR.saveFile(bkName(),b,"application/json",!custom));if(r.startsWith("ERR"))throw new Error(r);await bkMark("Google Drive");S.bkMsg=r.length>3?"Đã lưu sao lưu vào "+r.slice(3)+". Vào Google Drive tải file lên nếu cần.":"Trong menu chia sẻ, chọn Google Drive › thư mục Nhật ký giám sát › Sao lưu dữ liệu, rồi bấm Lưu."}catch(e){S.bkMsg="Không tạo được file sao lưu: "+((e&&e.message)||e)}S.bkBusy=false;render()}
 async function bkDrive(silent){if(NK_SYNC){if(silent)return;return bkDriveShare()}
   if(S.bkBusy)return;S.bkBusy=true;S.bkMsg="Đang sao lưu lên Google Drive…";if(!silent)render();
   try{const data=await bkCollect();const txt=JSON.stringify(data);const dir=await bkDriveDir(["Nhật ký giám sát","Sao lưu dữ liệu"]);const mcp=await psMcp();
@@ -1594,6 +1594,9 @@ async function nkBgRun(manual){if(!NK_BGOK||S.nkGoing)return;if(!NK_BR.hasNet())
 /* Cỡ chữ trên điện thoại (phóng to/thu nhỏ chữ toàn bộ phần mềm, 80%–200%) */
 function nkZoomGet(){const v=+lsGet("nkgs-zoom",100);return v>=80&&v<=200?v:100}
 function nkZoomSet(v){v=Math.max(80,Math.min(200,Math.round(v/10)*10));lsSet("nkgs-zoom",v);if(NK_SYNC&&typeof NK_BR.setTextZoom==="function")try{NK_BR.setTextZoom(v)}catch(e){}render()}
+/* Nơi lưu dữ liệu tải về: chọn thư mục hoặc quay về Tải xuống mặc định */
+function nkFolderHtml(){let loc="Tải xuống › NhatKyGiamSat (mặc định)";try{loc=String(NK_BR.getSaveLocation())}catch(e){}return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Nơi lưu dữ liệu tải về</span><p class="hint" style="margin:0">${esc(loc)}</p><div class="toolrow" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="nk-folder">Chọn nơi lưu</button><button class="btn" data-act="nk-folder-reset">Về mặc định</button></div></section>`}
+window.nkFolderChanged=function(){render()};
 function nkZoomHtml(){const z=nkZoomGet();return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Cỡ chữ trên điện thoại</span>
   <p class="hint" style="margin:0">Phóng to hoặc thu nhỏ chữ trong toàn bộ phần mềm. Hiện tại: ${z}%.</p>
   <div class="toolrow" style="align-items:center"><button class="btn" data-act="nk-zoom" data-d="-10" aria-label="Thu nhỏ chữ" ${z<=80?"disabled":""}>A−</button><button class="btn" data-act="nk-zoom" data-d="0">Mặc định</button><button class="btn" data-act="nk-zoom" data-d="10" aria-label="Phóng to chữ" ${z>=200?"disabled":""}>A+</button></div></section>`}
@@ -1819,7 +1822,7 @@ function viewSettings(){
       <button class="btn" data-pact="toggle" data-pid="${esc(p.id)}">${p.active===false?"Hiện lại":"Ẩn"}</button><button class="btn ghost" data-act="cl-proj" data-pid="${esc(p.id)}" data-qw="1" title="Xoá dự án">🗑</button></div>`;
   });
   h+=`</div><div class="prow"><input id="newProject" placeholder="Tên dự án, công trình mới"><button class="btn primary" data-act="addp">Thêm</button></div></details>`;
-  h+=NK_SYNC?nkZoomHtml():"";
+  h+=NK_SYNC?nkZoomHtml()+nkFolderHtml():"";
   h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Đồng bộ, sao lưu dữ liệu</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${syncCard()+backupCard()+(NK_PHONE?"":xlsmCard())}</div></details>`;
   return h;
 }
@@ -1991,6 +1994,8 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="nk-link"){const u=(($("#nkLink")||{}).value||"").trim();if(!/^https:\/\/([a-z0-9-]+\.)*claude\.ai\//i.test(u)){toast("Dán đúng liên kết bắt đầu bằng https://claude.ai/");return}if(NK_BR.openIn){NK_BR.openIn(u)}else toast("Cần cài bản phần mềm mới");return}
   if(act==="nk-home"){try{NK_BR.goOffline()}catch(e){}return}
   if(act==="nk-zoom"){const d=+(a.dataset.d||0);nkZoomSet(d?nkZoomGet()+d:100);return}
+  if(act==="nk-folder"){try{NK_BR.chooseSaveFolder()}catch(e){}return}
+  if(act==="nk-folder-reset"){try{NK_BR.resetSaveFolder()}catch(e){}render();return}
   if(act==="nk-chrome"){try{NK_BR.openUrl(NK_ONLINE_URL)}catch(e){}return}
   if(act==="nk-snap"){if(nkEditing()){toast("Lưu hoặc đóng biểu mẫu đang mở trước khi nạp");return}S.nkBgSnap=false;if(nkSnapImport()){if(S.nkQuota){toast("Bộ nhớ trình duyệt trong máy đã đầy – chưa nạp đủ dữ liệu",6000);render();return}location.reload()}else{toast("Dữ liệu trong máy đã là bản mới nhất");render()}return}
   if(act==="nk-online"){nkOpenOnline(true);return}

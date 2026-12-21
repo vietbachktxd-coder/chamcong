@@ -45,7 +45,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
-    static final int REQ_PERMS = 11, REQ_CAMERA = 12, REQ_FILE = 21, REQ_NOTIF = 31;
+    static final int REQ_PERMS = 11, REQ_CAMERA = 12, REQ_FILE = 21, REQ_NOTIF = 31, REQ_TREE = 41;
+
+    /* Mở trình chọn thư mục để chọn nơi lưu dữ liệu */
+    void nkPickFolder() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(i, REQ_TREE); }
+        catch (Exception e) { Toast.makeText(this, "Máy không mở được trình chọn thư mục", Toast.LENGTH_LONG).show(); }
+    }
+
+    /* Thư mục đã chọn (nếu có) */
+    String nkSaveTree() { return Updater.prefs(this).getString("saveTree", ""); }
     WebView web;
     ValueCallback<Uri[]> fileCb;
     Uri camUri;
@@ -438,6 +449,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == REQ_TREE) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                Uri t = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    Updater.prefs(this).edit().putString("saveTree", t.toString()).apply();
+                    web.post(() -> web.evaluateJavascript("if(window.nkFolderChanged)nkFolderChanged()", null));
+                } catch (Exception e) {
+                    Toast.makeText(this, "Không lưu được lựa chọn thư mục: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
         if (code == REQ_FILE && fileCb != null) {
             Uri[] r = null;
             if (result == RESULT_OK) {
