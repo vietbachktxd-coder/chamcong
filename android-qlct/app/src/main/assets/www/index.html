@@ -1851,25 +1851,7 @@ function nkOnlineBar(){if(NK_BGOK){const login=(NK_BR.needLogin&&NK_BR.needLogin
     return `<div class="banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--brand-soft);border-color:var(--brand)"><span style="flex:1 1 240px"><b>Đang dùng bản ngoại tuyến</b> (không có mạng). Dữ liệu lưu trong máy và <b>tự đồng bộ</b> lên bản online ngay khi có mạng.${at?` Dữ liệu online cập nhật lần cuối: ${new Date(at).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}.`:""}${n?` Có ${n} mục chờ đồng bộ.`:""}</span><button class="btn primary" data-act="nk-online">Kết nối lại</button><button class="btn" data-act="nk-chrome">Mở bằng Chrome</button>
       <span class="muted" style="flex:1 1 100%;font-size:12px">Kiểm tra: mạng ${NK_BR.hasNet()?"có":"không"} · phần mềm ${esc(String(NK_BR.version&&NK_BR.version()||""))}${NK_BR.lastErr&&String(NK_BR.lastErr()||"")?" · lỗi lần mở online gần nhất: "+esc(String(NK_BR.lastErr())):""}</span></div>`}
   if(!NK_PHONE)return "";return `<div class="banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--brand-soft);border-color:var(--brand)"><span style="flex:1 1 220px">Bản online dùng chung dữ liệu với máy tính (cần mạng, đăng nhập Claude). Bản này lưu trong điện thoại.</span><button class="btn primary" data-act="nk-online">Mở bản online</button></div>`}
-function syncCard(){
-  const sent=lsGet("nkgs-sysent",""),recv=lsGet("nkgs-syrecv","");const f=s=>s?new Date(s).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"chưa có";
-  return `<section class="card pad" style="display:flex;flex-direction:column;gap:12px;border-color:var(--brand)">
-    <span class="label">Đồng bộ dữ liệu giữa các thiết bị</span>
-    ${NK_PHONE?`<div class="toolrow" style="align-items:center"><button class="btn primary" data-act="nk-online">Mở bản online (dữ liệu chung)</button></div>
-    <label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="nk-autoon" style="width:18px;height:18px;flex:none;margin:0" ${lsGet("nkgs-autoonline",true)?"checked":""}> Tự mở bản online khi mở phần mềm (lúc có mạng)</label>`:""}
-    ${NK_PHONE?`<p class="hint help">Phần mềm trên điện thoại chạy độc lập, không cần mạng; dữ liệu lưu trong máy. Khi muốn đồng bộ: bấm <b>Gửi dữ liệu đồng bộ</b> rồi chọn Google Drive (thư mục <b>Nhật ký giám sát › Đồng bộ</b>), Zalo hoặc email. Phần mềm Nhật ký giám sát trên Claude (đăng nhập ở máy tính hoặc thiết bị khác) tự nhận gói trong thư mục Drive đó khi mở, hoặc anh chọn file ở mục Đồng bộ. Chiều ngược lại: ở Claude bấm “Gửi dữ liệu cho điện thoại”, trên điện thoại bấm <b>Nhận dữ liệu đồng bộ</b> và chọn file.</p>`
-      :`<p class="hint help">Dùng khi có phần mềm Nhật ký giám sát chạy độc lập trên điện thoại. Gói gửi từ điện thoại (file Dong_bo_dien_thoai_….json) được nhận ở đây hoặc tự nhận khi anh lưu vào Google Drive › Nhật ký giám sát › Đồng bộ. Mục nào sửa sau sẽ được giữ; ảnh chụp trên điện thoại được tải lên kho file của phần mềm.</p>`}
-    <div class="toolrow">
-      <button class="btn primary" data-act="sy-send" data-qw="1" ${S.syBusy?"disabled":""}>${NK_PHONE?"Gửi dữ liệu đồng bộ":"Gửi dữ liệu cho điện thoại"}</button>
-      <label class="btn" style="cursor:pointer" data-qw="1">${NK_PHONE?"Nhận dữ liệu đồng bộ":"Nhận dữ liệu từ điện thoại"}<input type="file" id="sy-file" accept=".json,application/json" style="display:none"></label>
-      ${!NK_PHONE&&S.db?`<button class="btn" data-act="sy-drive" data-qw="1" ${S.syBusy?"disabled":""}>Tìm gói mới trên Google Drive</button>`:""}
-    </div>
-    ${!NK_PHONE&&S.db?`<label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="sy-auto" style="width:18px;height:18px;flex:none;margin:0" ${S.psCfg.syDrive!==false?"checked":""}> Tự nhận gói từ điện thoại trong Google Drive khi mở phần mềm</label>`:""}
-    <div class="muted" style="font-size:13px">Gửi lần gần nhất: ${f(sent)} · Nhận lần gần nhất: ${f(S.psCfg.lastSync||recv)}</div>
-    ${S.syMsg?`<div style="font-size:14px">${esc(S.syMsg)}</div>`:""}
-    <p class="muted" style="margin:0;font-size:12.5px">Lưu ý: xoá một mục trên một thiết bị không tự xoá ở thiết bị kia. Ảnh tải lên từ máy tính chỉ xem được trên điện thoại khi có mạng.</p>
-  </section>`;
-}
+function phoneOnlineCard(){if(!NK_PHONE)return "";return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Bản online</span><div class="toolrow" style="align-items:center"><button class="btn primary" data-act="nk-online">Mở bản online (dữ liệu chung)</button></div><label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="nk-autoon" style="width:18px;height:18px;flex:none;margin:0" ${lsGet("nkgs-autoonline",true)?"checked":""}> Tự mở bản online khi mở phần mềm (lúc có mạng)</label></section>`}
 
 function viewSettings(){
   const g=S.general;
@@ -1885,9 +1867,9 @@ function viewSettings(){
       <button class="btn" data-pact="toggle" data-pid="${esc(p.id)}">${p.active===false?"Hiện lại":"Ẩn"}</button><button class="btn ghost" data-act="cl-proj" data-pid="${esc(p.id)}" data-qw="1" title="Xoá dự án">🗑</button></div>`;
   });
   h+=`</div><div class="prow"><input id="newProject" placeholder="Tên dự án, công trình mới"><button class="btn primary" data-act="addp">Thêm</button></div></details>`;
-  h+=(NK_SYNC?nkZoomHtml():"")+(NK_PHONE?nkFolderHtml():(typeof window.showDirectoryPicker==="function"||!NK_SYNC||typeof NK_BR.chooseSaveFolder!=="function"?nkWebFolderHtml():nkFolderHtml()));
+  h+=(NK_SYNC?nkZoomHtml():"");
   if(!NK_PHONE)h+=shCardHtml();else if(shPhoneOk())h+=shPhoneCardHtml();
-  h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Đồng bộ, sao lưu dữ liệu</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${syncCard()+backupCard()+(NK_PHONE?"":xlsmCard())}</div></details>`;
+  h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Sao lưu và bản online</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${phoneOnlineCard()+backupCard()+(NK_PHONE?"":xlsmCard())}</div></details>`;
   return h;
 }
 
@@ -1991,9 +1973,7 @@ main.addEventListener("change",e=>{
   if(t.dataset.anhpid!=null&&S.draft&&S.draft.anh){const a=S.draft.anh[+t.dataset.anhpid];if(a){a.pid=t.value;markDirty();render()}return}
   if(t.id==="wk-upd-file"){const f=t.files&&t.files[0];t.value="";if(f)wkUpLoad(f);return}
   if(t.id==="wk-up-TVGS"||t.id==="wk-up-QLDA"){wkReadReport(t.files&&t.files[0],t.id.slice(6));t.value="";return}
-  if(t.id==="sy-file"){syReceive(t.files&&t.files[0]);t.value="";return}
   if(t.id==="nk-autoon"){lsSet("nkgs-autoonline",t.checked);return}
-  if(t.id==="sy-auto"){psCfgSave({syDrive:t.checked});if(t.checked)syDriveAuto(false);return}
   if(t.id==="bk-file"){bkRead(t.files&&t.files[0]);t.value="";return}
   if(t.id==="sh-cfg-url"||t.id==="sh-cfg-tok"){const c=lsGet("nkgs-sh-cfg",{});c[t.id==="sh-cfg-url"?"url":"token"]=String(t.value||"").trim();lsSet("nkgs-sh-cfg",c);toast("Đã lưu cấu hình đồng bộ");return}
   if(t.id==="bk-auto"){psCfgSave({autoBackup:t.checked});if(t.checked)bkAuto();return}
@@ -2049,7 +2029,6 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="tl-more"){S.tlLimit=(S.tlLimit||60)+60;render();return}
   if(act==="nk-all"){S.nkAll=!S.nkAll;render();return}
   if(act==="nk-sub"){S.tlLimit=60;S.nkSub=a.dataset.sub;render();window.scrollTo(0,0);return}
-  if(act==="sy-send"){sySend();return}
   if(act==="nt-perm"){try{AndroidNK.notifPerm()}catch(e){}setTimeout(render,3000);return}
   if(act==="nt-test"){const m=ntMsg(todayStr(),0,false)||{t:"Nhật ký giám sát",x:"Không có việc quá hạn hay đến hạn. Thông báo hoạt động bình thường."};try{AndroidNK.notifPerm();AndroidNK.notifNow(m.t,m.x)}catch(e){toast("Bản cài này chưa hỗ trợ thông báo")}return}
   if(act==="nk-login"){try{NK_BR.goOnline()}catch(e){}return}
@@ -2066,7 +2045,6 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="nk-chrome"){try{NK_BR.openUrl(NK_ONLINE_URL)}catch(e){}return}
   if(act==="nk-snap"){if(nkEditing()){toast("Lưu hoặc đóng biểu mẫu đang mở trước khi nạp");return}S.nkBgSnap=false;if(nkSnapImport()){if(S.nkQuota){toast("Bộ nhớ trình duyệt trong máy đã đầy – chưa nạp đủ dữ liệu",6000);render();return}location.reload()}else{toast("Dữ liệu trong máy đã là bản mới nhất");render()}return}
   if(act==="nk-online"){nkOpenOnline(true);return}
-  if(act==="sy-drive"){syDriveAuto(true);return}
   if(act==="bk-down"){bkDownload();return}
   if(act==="bk-drive"){bkDrive(false);return}
   if(act==="bk-apply"){bkApply();return}
@@ -11893,7 +11871,7 @@ async function boot(){
   db.collection("puSeen").limit(2000).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=clone(d.data())});S.psSeen=Object.assign(m,S.psSeen&&Object.fromEntries(Object.entries(S.psSeen).filter(([k])=>!m[k])));if(!S.psSeenOK){S.psSeenOK=true;if(S.psBooted)setTimeout(psAuto,500)}},()=>{});
   psInboxSub();
   db.doc("config/pu").onSnapshot(d=>{const v=d&&d.exists?clone(d.data()):null;if(v)S.psCfg=v},()=>{});
-  setTimeout(()=>{S.psBooted=true;psAuto();bkAuto();syDriveAuto(false)},9000);
+  setTimeout(()=>{S.psBooted=true;psAuto();bkAuto()},9000);
   db.collection("tasks").limit(1000).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=clone(d.data())});S.tasks=m;S.qvLoaded=true;if(!S.ksTs1){S.ksTs1=true;ksTaskSoon()}
     if(["congviec","day","letters","tiendo"].includes(S.view)&&!main.contains(document.activeElement)||(S.view==="khaosat"&&!S.ksEdit||((S.view==="tiendo"&&S.tdSub==="hopdong"))&&!S.hdEdit)&&!main.contains(document.activeElement))renderSoon();else qvBadge();
   },()=>{});
