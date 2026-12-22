@@ -1549,11 +1549,14 @@ async function shRun(dir){if(NK_PHONE&&shPhoneOk())return shRunPhone(dir);if(S.s
 /* ---------- Đồng bộ trên điện thoại (bản offline) qua Apps Script ---------- */
 const SH_PL={logs:"nkgs-logs",letters:"nkgs-letters",contracts:"nkgs-hd",schedule:"nkgs-sched",tasks:"nkgs-tasks",surveys:"nkgs-surveys",weekly:"nkgs-weekly",drafts:"nkgs-drafts",reports:"nkgs-reports"};
 function shPhoneOk(){return !!(NK_BR&&typeof NK_BR.httpSync==="function")}
-function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.url||!c.token)throw new Error("Chưa nhập địa chỉ và mã bí mật của máy chủ đồng bộ");
-  const r=NK_BR.httpSync(c.url,JSON.stringify(Object.assign({action:action,token:c.token},body||{})));let j=null;try{j=JSON.parse(r)}catch(e){}
-  if(!j)throw new Error("Máy chủ không phản hồi");if(!j.ok)throw new Error(j.error||"Lỗi máy chủ");return j}
+function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});if(!c.url)throw new Error("Chưa nhập địa chỉ máy chủ đồng bộ");
+  const r=NK_BR.httpSync(c.url,JSON.stringify(Object.assign({action:action,token:token||""},body||{})));let j=null;try{j=JSON.parse(r)}catch(e){}
+  if(!j)throw new Error("Không kết nối được máy chủ (kiểm tra mạng và địa chỉ)");
+  if(!j.ok){if(j.error==="auth"){const cc=lsGet("nkgs-sh-cfg",{});delete cc.token;lsSet("nkgs-sh-cfg",cc);throw new Error("Hết phiên đăng nhập, hãy đăng nhập lại")}throw new Error(j.error||"Lỗi máy chủ")}
+  return j}
+function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.token)throw new Error("Chưa đăng nhập đồng bộ");return shPhoneRaw(action,body,c.token)}
 function shPhoneCardHtml(){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
-  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu (bản điện thoại)</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(last?"Lần đồng bộ gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):"Chưa đồng bộ lần nào")}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (URL kết thúc bằng /exec)" value="${esc(c.url||"")}"><input id="sh-cfg-tok" type="password" style="${inp}" placeholder="Mã bí mật" value="${esc(c.token||"")}"><div class="toolrow" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="sh-push"${S.shBusy?" disabled":""}>Đẩy lên Sheet</button><button class="btn" data-act="sh-pull"${S.shBusy?" disabled":""}>Kéo về từ Sheet</button></div></section>`}
+  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token?"Đã đăng nhập: "+esc(c.user||""):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(c.url||"")}">${c.token?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!c.token?" disabled":""}>Đồng bộ ngay</button></div></section>`}
 function shBuild(rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
   for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h:h,t:t};
     const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
@@ -1575,6 +1578,23 @@ async function shRunPhone(dir){if(S.shBusy)return;S.shBusy=true;S.shMsg=dir==="p
   try{const rows=await shLocal();const n=dir==="push"?shPushPhone(rows):shPullPhone(rows);S.shMsg=(dir==="push"?"Đã đẩy ":"Đã cập nhật ")+n+" mục";toast(S.shMsg);if(dir==="pull"&&n>0)setTimeout(()=>location.reload(),1200)}
   catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,160);toast(S.shMsg)}
   S.shBusy=false;render()}
+async function shLoginPhone(){const u=String((document.getElementById("sh-user")||{}).value||"").trim();const p=String((document.getElementById("sh-pass")||{}).value||"");
+  if(!u||!p){toast("Nhập tên đăng nhập và mật khẩu");return}
+  const c0=lsGet("nkgs-sh-cfg",{});if(!c0.url){toast("Nhập địa chỉ máy chủ trước");return}
+  S.shBusy=true;S.shMsg="Đang đăng nhập…";render();
+  try{const j=shPhoneRaw("login",{username:u,password:p},"");const c=lsGet("nkgs-sh-cfg",{});c.token=j.token;c.user=j.user;lsSet("nkgs-sh-cfg",c);S.shMsg="Đã đăng nhập: "+j.user;toast(S.shMsg);S.shBusy=false;render();shSyncPhone(true);return}
+  catch(e){S.shMsg="Đăng nhập lỗi: "+String(e&&e.message||e).slice(0,140);toast(S.shMsg)}
+  S.shBusy=false;render()}
+let shSyncBusy=false;
+async function shSyncPhone(reload){if(!NK_PHONE||!shPhoneOk()||shSyncBusy||S.shBusy)return;const c=lsGet("nkgs-sh-cfg",{});
+  if(!c.url||!c.token){S.shMsg="Chưa đăng nhập đồng bộ";render();return}
+  shSyncBusy=true;S.shMsg="Đang đồng bộ…";render();
+  try{const rows=await shLocal();const n=shPullPhone(rows);
+    if(n>0&&reload){S.shMsg="Có dữ liệu mới, đang tải lại…";setTimeout(()=>location.reload(),800);return}
+    const rows2=await shLocal();shPushPhone(rows2);
+    S.shMsg="Đã đồng bộ lúc "+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})+(n?" (nhận "+n+" mục)":"")}
+  catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,140)}
+  finally{shSyncBusy=false;render()}}
 function backupCard(){
   const last=S.psCfg.lastBackup||lsGet("nkgs-lastbk","");const old=!last||Date.now()-new Date(last).getTime()>7*864e5;const r=S.bkRestore;
   return `<section class="card pad" style="display:flex;flex-direction:column;gap:12px">
@@ -1978,7 +1998,7 @@ main.addEventListener("change",e=>{
   if(t.id==="wk-up-TVGS"||t.id==="wk-up-QLDA"){wkReadReport(t.files&&t.files[0],t.id.slice(6));t.value="";return}
   if(t.id==="nk-autoon"){lsSet("nkgs-autoonline",t.checked);return}
   if(t.id==="bk-file"){bkRead(t.files&&t.files[0]);t.value="";return}
-  if(t.id==="sh-cfg-url"||t.id==="sh-cfg-tok"){const c=lsGet("nkgs-sh-cfg",{});c[t.id==="sh-cfg-url"?"url":"token"]=String(t.value||"").trim();lsSet("nkgs-sh-cfg",c);toast("Đã lưu cấu hình đồng bộ");return}
+  if(t.id==="sh-cfg-url"){const c=lsGet("nkgs-sh-cfg",{});c.url=String(t.value||"").trim();lsSet("nkgs-sh-cfg",c);toast("Đã lưu địa chỉ máy chủ");return}
   if(t.id==="bk-auto"){psCfgSave({autoBackup:t.checked});if(t.checked)bkAuto();return}
   if(t.id==="nkf-drive"){S.nkfDrive=t.checked;lsSet("nkgs-nkfdrive",t.checked);return}
   if(t.id==="pu-files"){puAddFiles(t.files);t.value="";return}
@@ -2052,6 +2072,8 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="bk-drive"){bkDrive(false);return}
   if(act==="bk-apply"){bkApply();return}
   if(act==="sh-push"){shRun("push");return}
+  if(act==="sh-login"){shLoginPhone();return}
+  if(act==="sh-now"){shSyncPhone(true);return}
   if(act==="sh-pull"){shRun("pull");return}
   if(act==="bk-cancel"){S.bkRestore=null;render();return}
   if(act==="inst-hide"){lsSet("nkgs-inst-hide",true);render();toast("Hướng dẫn cài đặt vẫn có ở thẻ Cài đặt");return}
@@ -11889,7 +11911,7 @@ async function boot(){
   db.collection("puSeen").limit(2000).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=clone(d.data())});S.psSeen=Object.assign(m,S.psSeen&&Object.fromEntries(Object.entries(S.psSeen).filter(([k])=>!m[k])));if(!S.psSeenOK){S.psSeenOK=true;if(S.psBooted)setTimeout(psAuto,500)}},()=>{});
   psInboxSub();
   db.doc("config/pu").onSnapshot(d=>{const v=d&&d.exists?clone(d.data()):null;if(v)S.psCfg=v},()=>{});
-  setTimeout(()=>{S.psBooted=true;Promise.resolve(psAuto()).then(()=>htAutoAll()).then(()=>render()).catch(()=>{});bkAuto()},9000);
+  setTimeout(()=>{S.psBooted=true;Promise.resolve(psAuto()).then(()=>htAutoAll()).then(()=>render()).catch(()=>{});bkAuto()},9000);if(NK_PHONE){setTimeout(()=>shSyncPhone(true),12000);document.addEventListener("visibilitychange",()=>{if(document.hidden)shSyncPhone(false)});setInterval(()=>{if(!document.hidden)shSyncPhone(true)},600000)}
   db.collection("tasks").limit(1000).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=clone(d.data())});S.tasks=m;S.qvLoaded=true;if(!S.ksTs1){S.ksTs1=true;ksTaskSoon()}
     if(["congviec","day","letters","tiendo"].includes(S.view)&&!main.contains(document.activeElement)||(S.view==="khaosat"&&!S.ksEdit||((S.view==="tiendo"&&S.tdSub==="hopdong"))&&!S.hdEdit)&&!main.contains(document.activeElement))renderSoon();else qvBadge();
   },()=>{});
