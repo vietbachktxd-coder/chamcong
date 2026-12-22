@@ -55,12 +55,16 @@ public class NkBridge {
     }
 
     /* Gọi máy chủ Apps Script đồng bộ (POST JSON, theo chuyển hướng). Trả về chuỗi JSON. */
+    /* Bước hiện tại của lần gọi mạng, dùng để báo đúng chỗ bị treo. */
+    private volatile String netStage = "chưa bắt đầu";
+
     @JavascriptInterface
     public String httpSync(String url, String body) {
         try {
             String cur = url;
             boolean post = body != null;
             for (int hop = 0; hop < 5; hop++) {
+                netStage = "mở kết nối tới máy chủ";
                 HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
                 c.setConnectTimeout(20000);
                 c.setReadTimeout(180000);
@@ -71,9 +75,12 @@ public class NkBridge {
                     c.setDoOutput(true);
                     byte[] b = body.getBytes("UTF-8");
                     c.setFixedLengthStreamingMode(b.length);
+                    netStage = "gửi dữ liệu";
                     try (OutputStream o = c.getOutputStream()) { o.write(b); }
                 }
+                netStage = "chờ máy chủ trả lời";
                 int code = c.getResponseCode();
+                netStage = "nhận dữ liệu";
                 if (code >= 300 && code < 400) {
                     String loc = c.getHeaderField("Location");
                     c.disconnect();
@@ -100,7 +107,14 @@ public class NkBridge {
     public void httpAsync(final String id, final String url, final String body) {
         new Thread(new Runnable() {
             @Override public void run() {
-                final String res = httpSync(url, body);
+                final String[] out = new String[1];
+                Thread worker = new Thread(new Runnable() {
+                    @Override public void run() { out[0] = httpSync(url, body); }
+                });
+                worker.start();
+                try { worker.join(60000); } catch (InterruptedException ignored) { }
+                final String res = out[0] != null ? out[0]
+                        : "{\"ok\":false,\"error\":\"Quá 60 giây ở bước: " + netStage + "\"}";
                 act.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (act.web != null) {
