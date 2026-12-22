@@ -1551,18 +1551,18 @@ const SH_PL={logs:"nkgs-logs",letters:"nkgs-letters",contracts:"nkgs-hd",schedul
 function shPhoneOk(){return !!(NK_BR&&typeof NK_BR.httpAsync==="function")}
 const SH_HTTP={n:0,p:{}};
 function __nkHttpDone(id,txt){const cb=SH_HTTP.p[id];delete SH_HTTP.p[id];if(cb)cb(txt)}
-const SH_PHONE_URL="https://script.google.com/macros/s/AKfycby5KNXBThjZQ3yZZ29LxJiXqb9Xu2FE9tkYERRPjhPIXrkP-FuDIVV_e23svPFgn4Nt6Q/exec";
+const SH_PHONE_URL="https://script.google.com/macros/s/AKfycbx5peNSi7i2D1zswDQVeRhNkdLQMHrihOMJgOQqoiJLrNHZpwSyDEvnT6PqrPtJOraTpg/exec";
 function shHttpBridge(url,obj){return new Promise(res=>{const id="h"+(++SH_HTTP.n);const tm=setTimeout(()=>{delete SH_HTTP.p[id];res(JSON.stringify({ok:false,error:"Máy chủ không phản hồi sau 90 giây"}))},90000);SH_HTTP.p[id]=(txt)=>{clearTimeout(tm);res(txt)};NK_BR.httpAsync(id,url,JSON.stringify(obj))})}
 function shHttp(url,obj){const body=JSON.stringify(obj);if(typeof fetch!=="function")return shHttpBridge(url,obj);const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),60000);
   return fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:body,redirect:"follow",signal:ctl.signal}).then(r=>r.text()).then(t=>{clearTimeout(tm);return t},e=>{clearTimeout(tm);return shHttpBridge(url,obj)})}
-async function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});const u=c.url||SH_PHONE_URL;if(!u)throw new Error("Chưa có địa chỉ máy chủ");
+async function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});const u=SH_PHONE_URL;if(!u)throw new Error("Chưa có địa chỉ máy chủ");
   const r=await shHttp(u,Object.assign({action:action,token:token||""},body||{}));let j=null;try{j=JSON.parse(r)}catch(e){}
   if(!j)throw new Error("Máy chủ không trả lời đúng: "+String(r||"trống").replace(/\s+/g," ").slice(0,90));
   if(!j.ok){if(j.error==="auth"){const cc=lsGet("nkgs-sh-cfg",{});delete cc.token;lsSet("nkgs-sh-cfg",cc);throw new Error("Hết phiên đăng nhập, hãy đăng nhập lại")}throw new Error(j.error||"Lỗi máy chủ")}
   return j}
 async function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.token)throw new Error("Chưa đăng nhập đồng bộ");return shPhoneRaw(action,body,c.token)}
 function shPhoneCardHtml(){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
-  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(c.url||SH_PHONE_URL)}">${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button>${c.token&&c.user?`<button class="btn" data-act="sh-backup"${S.shBusy?" disabled":""}>Sao lưu lên Drive</button>`:""}${c.token&&c.user&&c.role==="admin"?`<button class="btn" data-act="sh-restore"${S.shBusy?" disabled":""}>Khôi phục bản gần nhất</button>`:""}</div></section>`}
+  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(SH_PHONE_URL)}">${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button>${c.token&&c.user?`<button class="btn" data-act="sh-backup"${S.shBusy?" disabled":""}>Sao lưu lên Drive</button>`:""}${c.token&&c.user&&c.role==="admin"?`<button class="btn" data-act="sh-restore"${S.shBusy?" disabled":""}>Khôi phục bản gần nhất</button>`:""}</div></section>`}
 function shBuild(rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
   for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h:h,t:t};
     const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
@@ -2038,7 +2038,7 @@ main.addEventListener("change",e=>{
   if(t.id==="wk-up-TVGS"||t.id==="wk-up-QLDA"){wkReadReport(t.files&&t.files[0],t.id.slice(6));t.value="";return}
   if(t.id==="nk-autoon"){lsSet("nkgs-autoonline",t.checked);return}
   if(t.id==="bk-file"){bkRead(t.files&&t.files[0]);t.value="";return}
-  if(t.id==="sh-cfg-url"){const c=lsGet("nkgs-sh-cfg",{});c.url=String(t.value||"").trim();lsSet("nkgs-sh-cfg",c);toast("Đã lưu địa chỉ máy chủ");return}
+  if(t.id==="sh-cfg-url"){const c=lsGet("nkgs-sh-cfg",{});delete c.url;lsSet("nkgs-sh-cfg",c);toast("Địa chỉ máy chủ đã được cài sẵn");return}
   if(t.id==="bk-auto"){psCfgSave({autoBackup:t.checked});if(t.checked)bkAuto();return}
   if(t.id==="nkf-drive"){S.nkfDrive=t.checked;lsSet("nkgs-nkfdrive",t.checked);return}
   if(t.id==="pu-files"){puAddFiles(t.files);t.value="";return}
