@@ -1548,51 +1548,69 @@ async function shRun(dir){if(NK_PHONE&&shPhoneOk())return shRunPhone(dir);if(S.s
   S.shBusy=false;render()}
 /* ---------- Đồng bộ trên điện thoại (bản offline) qua Apps Script ---------- */
 const SH_PL={logs:"nkgs-logs",letters:"nkgs-letters",contracts:"nkgs-hd",schedule:"nkgs-sched",tasks:"nkgs-tasks",surveys:"nkgs-surveys",weekly:"nkgs-weekly",drafts:"nkgs-drafts",reports:"nkgs-reports"};
-function shPhoneOk(){return !!(NK_BR&&typeof NK_BR.httpSync==="function")}
+function shPhoneOk(){return !!(NK_BR&&typeof NK_BR.httpAsync==="function")}
+const SH_HTTP={n:0,p:{}};
+function __nkHttpDone(id,txt){const cb=SH_HTTP.p[id];delete SH_HTTP.p[id];if(cb)cb(txt)}
 const SH_PHONE_URL="https://script.google.com/macros/s/AKfycby5KNXBThjZQ3yZZ29LxJiXqb9Xu2FE9tkYERRPjhPIXrkP-FuDIVV_e23svPFgn4Nt6Q/exec";
-function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});const u=c.url||SH_PHONE_URL;if(!u)throw new Error("Chưa nhập địa chỉ máy chủ đồng bộ");
-  const r=NK_BR.httpSync(u,JSON.stringify(Object.assign({action:action,token:token||""},body||{})));let j=null;try{j=JSON.parse(r)}catch(e){}
+function shHttp(url,obj){return new Promise(res=>{const id="h"+(++SH_HTTP.n);SH_HTTP.p[id]=res;NK_BR.httpAsync(id,url,JSON.stringify(obj))})}
+async function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});const u=c.url||SH_PHONE_URL;if(!u)throw new Error("Chưa có địa chỉ máy chủ");
+  const r=await shHttp(u,Object.assign({action:action,token:token||""},body||{}));let j=null;try{j=JSON.parse(r)}catch(e){}
   if(!j)throw new Error("Máy chủ không trả lời đúng: "+String(r||"trống").replace(/\s+/g," ").slice(0,90));
   if(!j.ok){if(j.error==="auth"){const cc=lsGet("nkgs-sh-cfg",{});delete cc.token;lsSet("nkgs-sh-cfg",cc);throw new Error("Hết phiên đăng nhập, hãy đăng nhập lại")}throw new Error(j.error||"Lỗi máy chủ")}
   return j}
-function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.token)throw new Error("Chưa đăng nhập đồng bộ");return shPhoneRaw(action,body,c.token)}
+async function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.token)throw new Error("Chưa đăng nhập đồng bộ");return shPhoneRaw(action,body,c.token)}
 function shPhoneCardHtml(){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
   return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(c.url||SH_PHONE_URL)}">${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button></div></section>`}
 function shBuild(rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
   for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h:h,t:t};
     const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
   return {data:[["key","part","json","updatedAt"]].concat(out),nm:nm,now:now}}
-function shPushPhone(rows){const b=shBuild(rows);shPhoneCall("put",{rows:b.data});lsSet("nkgs-sh-meta",Object.assign(b.nm,{__n:b.data.length}));lsSet("nkgs-sh-last",b.now);return Object.keys(rows).length}
 function shApplyRemote(vals,rows,sink){const parts={},ts={};for(const row of vals.slice(1)){const k=row[0],pt=row[1],js=row[2],t=row[3];if(!k)continue;(parts[k]=parts[k]||[])[+pt||0]=js||"";ts[k]=!ts[k]||String(t)>ts[k]?String(t||""):ts[k]}
   const meta=lsGet("nkgs-sh-meta",{});let n=0;
   for(const k of Object.keys(parts)){const txt=parts[k].join("");const pm=meta[k]||{};const lh=rows[k]!==undefined?shHash(rows[k]):null;const localChanged=lh!==null&&(!pm.h||pm.h!==lh);
     if(localChanged)continue;if(lh!==null&&pm.h===lh&&pm.t===ts[k])continue;
     try{const obj=JSON.parse(txt);const i=k.indexOf("/");if(sink(k.slice(0,i),k.slice(i+1),obj)!==false){meta[k]={h:shHash(txt),t:ts[k]};n++}}catch(e){}}
   lsSet("nkgs-sh-meta",meta);lsSet("nkgs-sh-last",new Date().toISOString());return n}
-function shPullPhone(rows){const j=shPhoneCall("get",{});const vals=j.values||[];const buf={};
+function shPhoneBatches(keys,rows){const out=[];let cur=[],ck=[],sz=0;
+  for(const k of keys){const sv=rows[k];const parts=[];for(let i=0;i<sv.length;i+=SH_CHUNK)parts.push(sv.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");
+    const n=sv.length+parts.length*60+k.length*2;
+    if(cur.length&&sz+n>SH_MAXB){out.push({ks:ck,rs:cur});cur=[];ck=[];sz=0}
+    parts.forEach((x,p)=>cur.push([k,p,x]));ck.push(k);sz+=n}
+  if(cur.length)out.push({ks:ck,rs:cur});return out}
+function shApplyPulled(vals,rows){const buf={};
   const n=shApplyRemote(vals,rows,(c,id,obj)=>{if(c==="projects"||SH_PL[c]){(buf[c]=buf[c]||{})[id]=obj;return true}return false});
   for(const c of Object.keys(buf)){
     if(c==="projects"){const m={};lsGet("nkgs-projects",[]).forEach(p=>{m[p.id]=p});Object.assign(m,buf[c]);lsSet("nkgs-projects",Object.values(m))}
     else{lsSet(SH_PL[c],Object.assign(lsGet(SH_PL[c],{}),buf[c]))}}
   return n}
-async function shRunPhone(dir){if(S.shBusy)return;S.shBusy=true;S.shMsg=dir==="push"?"Đang đẩy dữ liệu lên Sheet…":"Đang kéo dữ liệu từ Sheet…";render();
-  try{const rows=await shLocal();const n=dir==="push"?shPushPhone(rows):shPullPhone(rows);S.shMsg=(dir==="push"?"Đã đẩy ":"Đã cập nhật ")+n+" mục";toast(S.shMsg);if(dir==="pull"&&n>0)setTimeout(()=>location.reload(),1200)}
-  catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,160);toast(S.shMsg)}
-  S.shBusy=false;render()}
+async function shRunPhone(dir){await shSyncPhone(dir==="pull")}
 async function shLoginPhone(){const u=String((document.getElementById("sh-user")||{}).value||"").trim();const p=String((document.getElementById("sh-pass")||{}).value||"");
   if(!u||!p){toast("Nhập tên đăng nhập và mật khẩu");return}
     S.shBusy=true;S.shMsg="Đang đăng nhập…";render();
-  try{const j=shPhoneRaw("login",{username:u,password:p},"");const c=lsGet("nkgs-sh-cfg",{});c.token=j.token;c.user=j.user;lsSet("nkgs-sh-cfg",c);S.shMsg="Đã đăng nhập: "+j.user;toast(S.shMsg);S.shBusy=false;render();shSyncPhone(true);return}
+  try{const j=await shPhoneRaw("login",{username:u,password:p},"");const c=lsGet("nkgs-sh-cfg",{});c.token=j.token;c.user=j.user;lsSet("nkgs-sh-cfg",c);S.shMsg="Đã đăng nhập: "+j.user;toast(S.shMsg);S.shBusy=false;render();shSyncPhone(true);return}
   catch(e){S.shMsg="Đăng nhập lỗi: "+String(e&&e.message||e).slice(0,140);toast(S.shMsg)}
   S.shBusy=false;render()}
 let shSyncBusy=false;
-async function shSyncPhone(reload){if(!NK_PHONE||!shPhoneOk()||shSyncBusy||S.shBusy)return;const c=lsGet("nkgs-sh-cfg",{});
-  if(!c.url||!c.token){S.shMsg="Chưa đăng nhập đồng bộ";render();return}
+async function shSyncPhone(reload){
+  if(!NK_PHONE||!shPhoneOk()||shSyncBusy||S.shBusy)return;
+  const c=lsGet("nkgs-sh-cfg",{});
+  if(!c.token){S.shMsg="Chưa đăng nhập đồng bộ";render();return}
   shSyncBusy=true;S.shMsg="Đang đồng bộ…";render();
-  try{const rows=await shLocal();const n=shPullPhone(rows);
+  try{
+    const rows0=await shLocal();
+    const g=await shPhoneCall("get",{since:lsGet("nkgs-sh-since","")});
+    const n=shApplyPulled(g.values||[],rows0);
+    lsSet("nkgs-sh-since",g.now||"");
     if(n>0&&reload){S.shMsg="Có dữ liệu mới, đang tải lại…";setTimeout(()=>location.reload(),800);return}
-    const rows2=await shLocal();shPushPhone(rows2);
-    S.shMsg="Đã đồng bộ lúc "+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})+(n?" (nhận "+n+" mục)":"")}
+    const rows=await shLocal();const meta=lsGet("nkgs-sh-meta",{});
+    const keys=Object.keys(rows).filter(k=>{const pm=meta[k]||{};return !pm.h||pm.h!==shHash(rows[k])});
+    let pushed=0;
+    for(const b of shPhoneBatches(keys,rows)){
+      const pr=await shPhoneCall("put",{rows:b.rs});
+      b.ks.forEach(k=>{meta[k]={h:shHash(rows[k]),t:pr.now}});
+      lsSet("nkgs-sh-meta",meta);pushed+=b.ks.length}
+    lsSet("nkgs-sh-last",new Date().toISOString());
+    S.shMsg="Đã đồng bộ lúc "+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})+(n?" · nhận "+n+" mục":"")+(pushed?" · gửi "+pushed+" mục":"")}
   catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,140)}
   finally{shSyncBusy=false;render()}}
 function backupCard(){

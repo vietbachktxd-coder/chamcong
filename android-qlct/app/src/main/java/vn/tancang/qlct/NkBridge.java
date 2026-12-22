@@ -2,6 +2,7 @@ package vn.tancang.qlct;
 
 import android.app.Activity;
 import android.content.Context;
+import org.json.JSONObject;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -92,6 +93,23 @@ public class NkBridge {
             String m = String.valueOf(e.getMessage()).replace("\\", "/").replace("\"", "'");
             return "{\"ok\":false,\"error\":\"" + m + "\"}";
         }
+    }
+
+    /* Gọi máy chủ ở luồng nền, không đứng giao diện. Kết quả trả về qua __nkHttpDone(id, text) trong trang. */
+    @JavascriptInterface
+    public void httpAsync(final String id, final String url, final String body) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String res = httpSync(url, body);
+                act.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (act.web != null) {
+                            act.web.evaluateJavascript("__nkHttpDone(" + JSONObject.quote(id) + "," + JSONObject.quote(res) + ")", null);
+                        }
+                    }
+                });
+            }
+        }).start();
     }
 
     private static String readAll(InputStream in) throws Exception {
