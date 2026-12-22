@@ -1560,7 +1560,7 @@ async function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});con
   return j}
 async function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.token)throw new Error("Chưa đăng nhập đồng bộ");return shPhoneRaw(action,body,c.token)}
 function shPhoneCardHtml(){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
-  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(c.url||SH_PHONE_URL)}">${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button></div></section>`}
+  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(c.url||SH_PHONE_URL)}">${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button>${c.token&&c.user?`<button class="btn" data-act="sh-backup"${S.shBusy?" disabled":""}>Sao lưu lên Drive</button>`:""}${c.token&&c.user&&c.role==="admin"?`<button class="btn" data-act="sh-restore"${S.shBusy?" disabled":""}>Khôi phục bản gần nhất</button>`:""}</div></section>`}
 function shBuild(rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
   for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h:h,t:t};
     const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
@@ -1587,7 +1587,7 @@ async function shRunPhone(dir){await shSyncPhone(dir==="pull")}
 async function shLoginPhone(){const u=String((document.getElementById("sh-user")||{}).value||"").trim();const p=String((document.getElementById("sh-pass")||{}).value||"");
   if(!u||!p){toast("Nhập tên đăng nhập và mật khẩu");return}
     S.shBusy=true;S.shMsg="Đang đăng nhập…";render();
-  try{const j=await shPhoneRaw("login",{username:u,password:p},"");const c=lsGet("nkgs-sh-cfg",{});c.token=j.token;c.user=j.user;lsSet("nkgs-sh-cfg",c);S.shMsg="Đã đăng nhập: "+j.user;toast(S.shMsg);S.shBusy=false;render();shSyncPhone(true);return}
+  try{const j=await shPhoneRaw("login",{username:u,password:p},"");const c=lsGet("nkgs-sh-cfg",{});c.token=j.token;c.user=j.user;c.role=j.role;lsSet("nkgs-sh-cfg",c);S.shMsg="Đã đăng nhập: "+j.user;toast(S.shMsg);S.shBusy=false;render();shSyncPhone(true);return}
   catch(e){S.shMsg="Đăng nhập lỗi: "+String(e&&e.message||e).slice(0,140);toast(S.shMsg)}
   S.shBusy=false;render()}
 let shSyncBusy=false;
@@ -1612,6 +1612,24 @@ async function shSyncPhone(reload){
     lsSet("nkgs-sh-last",new Date().toISOString());
     S.shMsg="Đã đồng bộ lúc "+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})+(n?" · nhận "+n+" mục":"")+(pushed?" · gửi "+pushed+" mục":"")}
   catch(e){S.shMsg="Lỗi đồng bộ: "+String(e&&e.message||e).slice(0,140)}
+  finally{shSyncBusy=false;render()}}
+async function shBackupPhone(){if(shSyncBusy||S.shBusy)return;shSyncBusy=true;S.shMsg="Đang sao lưu lên Drive…";render();
+  try{const j=await shPhoneCall("backup",{});S.shMsg="Đã sao lưu "+j.rows+" dòng lên Drive"}
+  catch(e){S.shMsg="Lỗi sao lưu: "+String(e&&e.message||e).slice(0,140)}
+  finally{shSyncBusy=false;render()}}
+function shForceApply(vals){const parts={},ts={};for(const row of vals.slice(1)){const k=row[0],pt=row[1],js=row[2],t=row[3];if(!k)continue;(parts[k]=parts[k]||[])[+pt||0]=js||"";ts[k]=!ts[k]||String(t)>ts[k]?String(t||""):ts[k]}
+  const buf={};const meta={};
+  for(const k of Object.keys(parts)){const txt=parts[k].join("");try{const obj=JSON.parse(txt);const i=k.indexOf("/");const c=k.slice(0,i),id=k.slice(i+1);
+    if(c==="projects"||SH_PL[c]){(buf[c]=buf[c]||{})[id]=obj;meta[k]={h:shHash(txt),t:ts[k]}}}catch(e){}}
+  for(const c of Object.keys(buf)){
+    if(c==="projects")lsSet("nkgs-projects",Object.values(buf[c]));
+    else lsSet(SH_PL[c],buf[c])}
+  return meta}
+async function shRestorePhone(){if(shSyncBusy||S.shBusy)return;shSyncBusy=true;S.shMsg="Đang khôi phục từ bản sao lưu gần nhất…";render();
+  try{const j=await shPhoneCall("restore",{});const g=await shPhoneCall("get",{since:""});
+    const meta=shForceApply(g.values||[]);lsSet("nkgs-sh-meta",meta);lsSet("nkgs-sh-since",g.now||"");lsSet("nkgs-sh-last",new Date().toISOString());
+    S.shMsg="Đã khôi phục "+j.rows+" dòng từ "+j.file+". Đang tải lại…";shSyncBusy=false;render();setTimeout(()=>location.reload(),1200);return}
+  catch(e){S.shMsg="Lỗi khôi phục: "+String(e&&e.message||e).slice(0,140)}
   finally{shSyncBusy=false;render()}}
 function backupCard(){
   const last=S.psCfg.lastBackup||lsGet("nkgs-lastbk","");const old=!last||Date.now()-new Date(last).getTime()>7*864e5;const r=S.bkRestore;
@@ -2093,6 +2111,8 @@ main.addEventListener("click",e=>{{const al=e.target.closest&&e.target.closest("
   if(act==="sh-push"){shRun("push");return}
   if(act==="sh-login"){shLoginPhone();return}
   if(act==="sh-now"){shSyncPhone(true);return}
+  if(act==="sh-backup"){shBackupPhone();return}
+  if(act==="sh-restore"){shRestorePhone();return}
   if(act==="sh-pull"){shRun("pull");return}
   if(act==="bk-cancel"){S.bkRestore=null;render();return}
   if(act==="inst-hide"){lsSet("nkgs-inst-hide",true);render();toast("Hướng dẫn cài đặt vẫn có ở thẻ Cài đặt");return}
