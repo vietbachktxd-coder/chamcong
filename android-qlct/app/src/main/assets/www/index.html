@@ -80,7 +80,7 @@ label.ckchk{display:inline-flex;align-items:center;gap:6px;font-size:14px;flex:1
   --brand:#1F4E78; --brand-ink:#FFFFFF; --brand-soft:#DDEBF7; --accent:#E3A008;
   --ok:#23784A; --ok-soft:#E1F3E8; --warn:#9A6A00; --warn-soft:#FCF1D6; --bad:#B42318; --bad-soft:#FBE3E1;
   --f-ui:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
-  --f-label:"Roboto Condensed","Arial Narrow",Arial,sans-serif;
+  --f-label:var(--f-ui);
   --r:10px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -1561,8 +1561,8 @@ async function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});con
   if(!j.ok){if(j.error==="auth"){const cc=lsGet("nkgs-sh-cfg",{});delete cc.token;lsSet("nkgs-sh-cfg",cc);throw new Error("Hết phiên đăng nhập, hãy đăng nhập lại")}throw new Error(j.error||"Lỗi máy chủ")}
   return j}
 async function shPhoneCall(action,body){const c=lsGet("nkgs-sh-cfg",{});if(!c.token)throw new Error("Chưa đăng nhập đồng bộ");return shPhoneRaw(action,body,c.token)}
-function shPhoneCardHtml(){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
-  return `<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p><input id="sh-cfg-url" style="${inp}" placeholder="Địa chỉ máy chủ (kết thúc bằng /exec)" value="${esc(SH_PHONE_URL)}">${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button>${c.token&&c.user?`<button class="btn" data-act="sh-backup"${S.shBusy?" disabled":""}>Sao lưu lên Drive</button>`:""}${c.token&&c.user&&c.role==="admin"?`<button class="btn" data-act="sh-restore"${S.shBusy?" disabled":""}>Khôi phục bản gần nhất</button>`:""}</div></section>`}
+function shPhoneCardHtml(inline){const c=lsGet("nkgs-sh-cfg",{});const last=lsGet("nkgs-sh-last","");const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px";
+  const _h=`<section class="card pad" style="display:flex;flex-direction:column;gap:10px"><span class="label">Đồng bộ dữ liệu</span><p class="hint" style="margin:0">${S.shMsg?esc(S.shMsg):(c.token&&c.user?"Đã đăng nhập: "+esc(c.user):"Chưa đăng nhập")}${last?" · Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN")):""}</p>${c.token&&c.user?"":`<input id="sh-user" style="${inp}" placeholder="Tên đăng nhập" autocomplete="username"><input id="sh-pass" type="password" style="${inp}" placeholder="Mật khẩu" autocomplete="current-password">`}<div class="toolrow" style="flex-wrap:wrap;gap:8px">${c.token&&c.user?"":`<button class="btn primary" data-act="sh-login"${S.shBusy?" disabled":""}>Đăng nhập</button>`}<button class="btn" data-act="sh-now"${S.shBusy||!(c.token&&c.user)?" disabled":""}>Đồng bộ ngay</button>${c.token&&c.user?`<button class="btn" data-act="sh-backup"${S.shBusy?" disabled":""}>Sao lưu lên Drive</button>`:""}${c.token&&c.user&&c.role==="admin"?`<button class="btn" data-act="sh-restore"${S.shBusy?" disabled":""}>Khôi phục bản gần nhất</button>`:""}</div></section>`;return inline?_h.replace(/^\s*<section[^>]*>/,"").replace(/<\/section>\s*$/,""):_h}
 function shBuild(rows){const meta=lsGet("nkgs-sh-meta",{});const now=new Date().toISOString();const out=[];const nm={};
   for(const k of Object.keys(rows)){const s=rows[k];const h=shHash(s);const pm=meta[k]||{};const t=pm.h===h&&pm.t?pm.t:now;nm[k]={h:h,t:t};
     const parts=[];for(let i=0;i<s.length;i+=SH_CHUNK)parts.push(s.slice(i,i+SH_CHUNK));if(!parts.length)parts.push("");parts.forEach((x,p)=>out.push([k,p,x,t]))}
@@ -1634,16 +1634,16 @@ async function shRestorePhone(){if(shSyncBusy||S.shBusy)return;shSyncBusy=true;S
     S.shMsg="Đã khôi phục "+j.rows+" dòng từ "+j.file+". Đang tải lại…";shSyncBusy=false;render();setTimeout(()=>location.reload(),1200);return}
   catch(e){S.shMsg="Lỗi khôi phục: "+String(e&&e.message||e).slice(0,140)}
   finally{shSyncBusy=false;render()}}
-function backupCard(){
+function backupCard(inline){
   const last=S.psCfg.lastBackup||lsGet("nkgs-lastbk","");const old=!last||Date.now()-new Date(last).getTime()>7*864e5;const r=S.bkRestore;
-  return `<section class="card pad" style="display:flex;flex-direction:column;gap:12px">
+  const _h=`<section class="card pad" style="display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="label" style="flex:1">Sao lưu dữ liệu</span><span class="chip ${old?"warn":"ok"}">${last?"Lần gần nhất: "+esc(new Date(last).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))+(S.psCfg.lastBackupWhere?" · "+esc(S.psCfg.lastBackupWhere):""):"Chưa sao lưu lần nào"}</span></div>
     <p class="hint help">Sao lưu toàn bộ nhật ký, dự án, hợp đồng, tiến độ, công văn, khảo sát, công việc, báo cáo, văn bản đã soạn, văn bản mẫu và cài đặt vào một file .json. Ảnh và file đính kèm vẫn nằm trong kho file của phần mềm; bản sao lưu giữ đường dẫn tới chúng.</p>
     <div class="toolrow">
       <button class="btn primary" data-act="bk-down" data-qw="1" ${S.bkBusy?"disabled":""}>Tải file sao lưu về máy</button>
-      <button class="btn" data-act="bk-drive" data-qw="1" ${S.bkBusy||(!S.db&&!NK_PHONE)?"disabled":""}>Sao lưu lên Google Drive</button>
+      ${NK_PHONE?"":`<button class="btn" data-act="bk-drive" data-qw="1" ${S.bkBusy||!S.db?"disabled":""}>Sao lưu lên Google Drive</button>`}
     </div>
-    <label data-drv="1" style="display:flex;flex-direction:row;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="bk-auto" style="width:18px;height:18px;flex:none;margin:0" ${S.psCfg.autoBackup?"checked":""} ${S.db?"":"disabled"}> Tự sao lưu lên Google Drive mỗi tuần (khi mở phần mềm)</label>
+    ${NK_PHONE?"":`<label data-drv="1" style="display:flex;flex-direction:row;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="bk-auto" style="width:18px;height:18px;flex:none;margin:0" ${S.psCfg.autoBackup?"checked":""} ${S.db?"":"disabled"}> Tự sao lưu lên Google Drive mỗi tuần (khi mở phần mềm)</label>`}
     ${S.bkMsg?`<div class="${/Không|chưa|Cần/.test(S.bkMsg)?"banner":"muted"}" style="font-size:14px">${esc(S.bkMsg)}</div>`:""}
     <div style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px">
       <span class="label">Khôi phục từ file sao lưu</span>
@@ -1652,6 +1652,7 @@ function backupCard(){
         <button class="btn primary" data-act="bk-apply" data-qw="1" ${S.bkBusy?"disabled":""}>Khôi phục</button><button class="btn" data-act="bk-cancel">Huỷ</button></div>`:""}
     </div>
   </section>`;
+  return inline?_h.replace(/^\s*<section[^>]*>/,"").replace(/<\/section>\s*$/,""):_h;
 }
 
 /* ---------- Phần mềm trên điện thoại (Android) và đồng bộ giữa các thiết bị ---------- */
@@ -1906,6 +1907,7 @@ function nkOnlineBar(){if(NK_BGOK){const login=(NK_BR.needLogin&&NK_BR.needLogin
       ${net&&!S.nkBgWait?`<button class="btn" data-act="nk-online" style="padding:4px 10px;min-height:0" title="Đồng bộ dữ liệu và kiểm tra phiên bản mới">Đồng bộ, kiểm tra cập nhật</button>`:""}${login&&net?`<button class="btn primary" data-act="nk-login" style="padding:4px 10px;min-height:0" title="Chỉ cần làm một lần">Đăng nhập để đồng bộ</button>`:""}
       ${login&&net?`<div style="flex:1 1 100%;display:flex;flex-direction:column;gap:6px;font-size:12.5px"><span>Chưa đăng nhập claude.ai trong phần mềm nên chưa đồng bộ được. Cách đăng nhập (làm 1 lần): bấm “Đăng nhập để đồng bộ” → chọn <b>Tiếp tục bằng email</b> (không dùng nút Google) → mở email Claude gửi về, <b>giữ tay vào nút/liên kết đăng nhập → Sao chép liên kết</b> → quay lại đây dán vào ô dưới.</span>
         <div class="toolrow"><input id="nkLink" placeholder="Dán liên kết đăng nhập từ email Claude (https://claude.ai/…)" style="flex:1 1 220px"><button class="btn" data-act="nk-link" style="padding:4px 10px;min-height:0">Mở liên kết</button></div></div>`:""}</div>`}
+  if(NK_PHONE&&NK_SYNC)return nkUpdBar(); /* đã bỏ banner bản online */
   if(NK_PHONE&&NK_SYNC){const at=lsGet("nkgs-snap-at","");const pd=nkPend();const n=pd&&pd.collections?Object.values(pd.collections).reduce((a,m)=>a+Object.keys(m||{}).length,0):0;
     return `<div class="banner" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--brand-soft);border-color:var(--brand)"><span style="flex:1 1 240px"><b>Đang dùng bản ngoại tuyến</b> (không có mạng). Dữ liệu lưu trong máy và <b>tự đồng bộ</b> lên bản online ngay khi có mạng.${at?` Dữ liệu online cập nhật lần cuối: ${new Date(at).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}.`:""}${n?` Có ${n} mục chờ đồng bộ.`:""}</span><button class="btn primary" data-act="nk-online">Kết nối lại</button><button class="btn" data-act="nk-chrome">Mở bằng Chrome</button>
       <span class="muted" style="flex:1 1 100%;font-size:12px">Kiểm tra: mạng ${NK_BR.hasNet()?"có":"không"} · phần mềm ${esc(String(NK_BR.version&&NK_BR.version()||""))}${NK_BR.lastErr&&String(NK_BR.lastErr()||"")?" · lỗi lần mở online gần nhất: "+esc(String(NK_BR.lastErr())):""}</span></div>`}
@@ -1928,8 +1930,9 @@ function viewSettings(){
   });
   h+=`</div><div class="prow"><input id="newProject" placeholder="Tên dự án, công trình mới"><button class="btn primary" data-act="addp">Thêm</button></div></details>`;
   h+=(NK_SYNC?nkZoomHtml():"");
-  if(!NK_PHONE)h+=shCardHtml();else if(shPhoneOk())h+=shPhoneCardHtml();
-  h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Sao lưu và bản online</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${phoneOnlineCard()+backupCard()+(NK_PHONE?"":xlsmCard())}</div></details>`;
+  if(!NK_PHONE)h+=shCardHtml();
+  else h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Đồng bộ, sao lưu và khôi phục</summary><div style="display:flex;flex-direction:column;gap:14px;margin-top:10px">${shPhoneOk()?shPhoneCardHtml(true):""}<div style="border-top:1px solid var(--line);padding-top:12px">${backupCard(true)}</div></div></details>`;
+  if(!NK_PHONE)h+=`<details class="card pad setfold"${S.setOpen?" open":""}><summary class="label" style="cursor:pointer">Sao lưu và khôi phục</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${NK_PHONE?"":backupCard()+xlsmCard()}</div></details>`;
   return h;
 }
 
