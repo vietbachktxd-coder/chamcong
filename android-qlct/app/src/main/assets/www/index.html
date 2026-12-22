@@ -1552,7 +1552,7 @@ function shPhoneOk(){return !!(NK_BR&&typeof NK_BR.httpAsync==="function")}
 const SH_HTTP={n:0,p:{}};
 function __nkHttpDone(id,txt){const cb=SH_HTTP.p[id];delete SH_HTTP.p[id];if(cb)cb(txt)}
 const SH_PHONE_URL="https://script.google.com/macros/s/AKfycby5KNXBThjZQ3yZZ29LxJiXqb9Xu2FE9tkYERRPjhPIXrkP-FuDIVV_e23svPFgn4Nt6Q/exec";
-function shHttp(url,obj){return new Promise(res=>{const id="h"+(++SH_HTTP.n);SH_HTTP.p[id]=res;NK_BR.httpAsync(id,url,JSON.stringify(obj))})}
+function shHttp(url,obj){return new Promise(res=>{const id="h"+(++SH_HTTP.n);const tm=setTimeout(()=>{delete SH_HTTP.p[id];res(JSON.stringify({ok:false,error:"Máy chủ không phản hồi sau 90 giây"}))},90000);SH_HTTP.p[id]=(txt)=>{clearTimeout(tm);res(txt)};NK_BR.httpAsync(id,url,JSON.stringify(obj))})}
 async function shPhoneRaw(action,body,token){const c=lsGet("nkgs-sh-cfg",{});const u=c.url||SH_PHONE_URL;if(!u)throw new Error("Chưa có địa chỉ máy chủ");
   const r=await shHttp(u,Object.assign({action:action,token:token||""},body||{}));let j=null;try{j=JSON.parse(r)}catch(e){}
   if(!j)throw new Error("Máy chủ không trả lời đúng: "+String(r||"trống").replace(/\s+/g," ").slice(0,90));
@@ -1590,12 +1590,13 @@ async function shLoginPhone(){const u=String((document.getElementById("sh-user")
   try{const j=await shPhoneRaw("login",{username:u,password:p},"");const c=lsGet("nkgs-sh-cfg",{});c.token=j.token;c.user=j.user;c.role=j.role;lsSet("nkgs-sh-cfg",c);S.shMsg="Đã đăng nhập: "+j.user;toast(S.shMsg);S.shBusy=false;render();shSyncPhone(true);return}
   catch(e){S.shMsg="Đăng nhập lỗi: "+String(e&&e.message||e).slice(0,140);toast(S.shMsg)}
   S.shBusy=false;render()}
-let shSyncBusy=false;
+let shSyncBusy=false,shSyncStart=0;
 async function shSyncPhone(reload){
-  if(!NK_PHONE||!shPhoneOk()||shSyncBusy||S.shBusy)return;
+  if(!NK_PHONE||!shPhoneOk()||S.shBusy)return;
+  if(shSyncBusy&&Date.now()-shSyncStart<150000)return;
   const c=lsGet("nkgs-sh-cfg",{});
   if(!c.token){S.shMsg="Chưa đăng nhập đồng bộ";render();return}
-  shSyncBusy=true;S.shMsg="Đang đồng bộ…";render();
+  shSyncBusy=true;shSyncStart=Date.now();S.shMsg="Đang đồng bộ…";render();
   try{
     const rows0=await shLocal();
     const g=await shPhoneCall("get",{since:lsGet("nkgs-sh-since","")});
